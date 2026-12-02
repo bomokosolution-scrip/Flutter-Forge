@@ -73,6 +73,16 @@ class SettingsPage extends ConsumerWidget {
     final r = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
     final bytes = r?.files.single.bytes;
     if (bytes == null || !context.mounted) return;
+    // Un vrai keystore commence par 0xFEEDFEED (JKS) ou 0x30 (PKCS12).
+    final isJks = bytes.length > 4 && bytes[0] == 0xFE && bytes[1] == 0xED && bytes[2] == 0xFE && bytes[3] == 0xED;
+    final isP12 = bytes.isNotEmpty && bytes[0] == 0x30;
+    if (!isJks && !isP12) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(bytes.isNotEmpty && bytes[0] == 0x7B
+              ? 'Ce fichier est une sauvegarde FlutterForge, pas un keystore. Utilisez « Restaurer une sauvegarde ».'
+              : 'Fichier invalide : un keystore .jks ou .p12 est attendu.')));
+      return;
+    }
     final alias = TextEditingController();
     final storePass = TextEditingController();
     final keyPass = TextEditingController();
