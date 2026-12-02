@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Adapte le projet Android généré par `flutter create` (id, permissions, desugaring)."""
+import re
+from pathlib import Path
+
+m = Path('android/app/src/main/AndroidManifest.xml')
+s = m.read_text()
+if 'POST_NOTIFICATIONS' not in s:
+    perms = ('    <uses-permission android:name="android.permission.INTERNET"/>\n'
+             '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n'
+             '    <uses-permission android:name="android.permission.VIBRATE"/>\n')
+    s = s.replace('<application', perms + '    <application', 1)
+intent = '<intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>'
+if 'android:scheme="https"' not in s:
+    if '<queries>' in s:
+        s = s.replace('<queries>', '<queries>\n        ' + intent, 1)
+    else:
+        s = s.replace('<application', '    <queries>\n        ' + intent + '\n    </queries>\n    <application', 1)
+s = re.sub(r'android:label="[^"]*"', 'android:label="FlutterForge"', s, count=1)
+m.write_text(s)
+
+for name in ('build.gradle.kts', 'build.gradle'):
+    g = Path('android/app') / name
+    if not g.exists():
+        continue
+    t = g.read_text()
+    kts = name.endswith('.kts')
+    # Seul applicationId change (namespace reste celui de MainActivity)
+    t = re.sub(r'applicationId\s*=?\s*["\'][^"\']+["\']',
+               'applicationId = "com.bomoko.flutter"' if kts else 'applicationId "com.bomoko.flutter"', t, count=1)
+    if 'esugaring' not in t:
+        flag = 'isCoreLibraryDesugaringEnabled = true' if kts else 'coreLibraryDesugaringEnabled true'
+        t = t.replace('compileOptions {', 'compileOptions {\n        ' + flag, 1)
+        dep = ('coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' if kts
+               else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'")
+        t += '\ndependencies {\n    ' + dep + '\n}\n'
+    g.write_text(t)
+print('Android patché : com.bomoko.flutter')

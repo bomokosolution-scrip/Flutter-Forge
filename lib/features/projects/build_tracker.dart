@@ -1,0 +1,98 @@
+import 'dart:async';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/constants/notif_channels.dart';
+import '../../core/providers.dart';
+import '../../core/services/github_service.dart';
+import '../../shared/models/repo.dart';
+import '../../shared/models/workflow_run.dart';
+
+enum BuildPhase { idle, dispatching, running, done, failed }
+
+class BuildState {
+  const BuildState({this.phase = BuildPhase.idle, this.run, this.error, this.repo});
+  final BuildPhase phase;
+  final WorkflowRun? run;
+  final String? error, repo;
+  bool get busy => phase == BuildPhase.dispatching || phase == BuildPhase.running;
+}
+
+/// Déclenche le build, interroge GitHub toutes les 10 s et notifie chaque changement.
+class BuildTracker extends StateNotifier<BuildState> {
+  BuildTracker(this._ref) : super(const BuildState());
+  final Ref _ref;
+  Timer? _timer;
+  String? _lastKey;
+  int _polls = 0;
+  static const _notifId = 1001;
+
+  Future<void> start(Repo repo) async {
+    _timer?.cancel();
+    _lastKey = null;
+    _polls = 0;
+    state = BuildState(phase: BuildPhase.dispatching, repo: repo.fullName);
+    final since = DateTime.now().toUtc().subtract(const Duration(seconds: 20));
+    final notif = _ref.read(notificationProvider);
+    try {
+      await _ref.read(githubProvider).dispatchBuild(repo);
+    } on GithubException catch (e) {
+      state = BuildState(phase: BuildPhase.failed, error: e.message, repo: repo.fullName);
+      await notif.show(NotifChannel.build, _notifId, 'Build impossible', e.message);
+      return;
+    }
+    state = BuildState(phase: BuildPhase.running, repo: repo.fullName);
+    _schedule(repo, since, const Duration(seconds: 5));
+  }
+
+  void _schedule(Repo repo, DateTime since, Duration d) {
+    _timer = Timer(d, () => _poll(repo, since));
+  }
+
+  Future<void> _poll(Repo repo, DateTime since) async {
+    _polls++;
+    final notif = _ref.read(notificationProvider);
+    try {
+      final runs = await _ref.read(githubProvider).listRuns(repo.fullName, event: 'workflow_dispatch');
+      final fresh = runs.where((r) => r.createdAt.isAfter(since)).toList();
+      if (fresh.isEmpty) {
+        if (_polls > 12) {
+          state = BuildState(phase: BuildPhase.failed, error: 'Aucun build détecté.', repo: repo.fullName);
+          return;
+        }
+      } else {
+        final run = fresh.first;
+        final key = '${run.status}/${run.conclusion}';
+        state = BuildState(
+            phase: run.isDone ? BuildPhase.done : BuildPhase.running, run: run, repo: repo.fullName);
+        if (key != _lastKey) {
+          _lastKey = key;
+          _ref.invalidate(runsProvider(repo.fullName));
+          if (run.isDone) {
+            await notif.cancel(_notifId);
+            await notif.show(
+                NotifChannel.build,
+                _notifId + 1,
+                run.isSuccess ? 'Build réussi ✅' : 'Build échoué ❌',
+                run.isSuccess ? '${repo.name} : APK prêt à télécharger.' : '${repo.name} : consultez les logs.');
+          } else {
+            await notif.show(NotifChannel.build, _notifId,
+                run.status == 'in_progress' ? 'Build en cours…' : 'Build en file d\'attente',
+                repo.fullName, ongoing: true);
+          }
+        }
+        if (run.isDone) return;
+      }
+    } on GithubException {
+      // Erreur passagère : on réessaie au prochain cycle.
+    }
+    _schedule(repo, since, const Duration(seconds: 10));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+final buildTrackerProvider =
+    StateNotifierProvider<BuildTracker, BuildState>((ref) => BuildTracker(ref));

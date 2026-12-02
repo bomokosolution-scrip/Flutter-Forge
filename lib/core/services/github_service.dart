@@ -1,0 +1,257 @@
+import 'dart:convert';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import '../../shared/models/local_file.dart';
+import '../../shared/models/repo.dart';
+import '../../shared/models/workflow_run.dart';
+import 'storage_service.dart';
+
+class GithubException implements Exception {
+  GithubException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Intercepteur d'auth : le token n'est ajouté QUE pour api.github.com.
+class _AuthInterceptor extends Interceptor {
+  _AuthInterceptor(this._storage);
+  final StorageService _storage;
+
+  @override
+  void onRequest(RequestOptions o, RequestInterceptorHandler h) async {
+    if (o.uri.host == 'api.github.com') {
+      if (!o.headers.containsKey('Authorization')) {
+        final t = await _storage.readToken();
+        if (t != null && t.isNotEmpty) o.headers['Authorization'] = 'Bearer $t';
+      }
+      o.headers['Accept'] = 'application/vnd.github+json';
+      o.headers['X-GitHub-Api-Version'] = '2022-11-28';
+    }
+    h.next(o);
+  }
+}
+
+/// Retry automatique (réseau + erreurs 5xx), 3 tentatives max.
+class _RetryInterceptor extends Interceptor {
+  _RetryInterceptor(this._dio);
+  final Dio _dio;
+
+  @override
+  void onError(DioException e, ErrorInterceptorHandler h) async {
+    final o = e.requestOptions;
+    final n = (o.extra['retry'] as int?) ?? 0;
+    final code = e.response?.statusCode ?? 0;
+    final retryable = code >= 500 ||
+        e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.receiveTimeout;
+    if (retryable && n < 3) {
+      o.extra['retry'] = n + 1;
+      await Future<void>.delayed(Duration(seconds: n + 1));
+      try {
+        h.resolve(await _dio.fetch<dynamic>(o));
+      } on DioException catch (err) {
+        h.next(err);
+      }
+      return;
+    }
+    h.next(e);
+  }
+}
+
+/// Logs sûrs : méthode + chemin + statut uniquement (jamais d'en-têtes ni de corps).
+class _SafeLogInterceptor extends Interceptor {
+  @override
+  void onResponse(Response<dynamic> r, ResponseInterceptorHandler h) {
+    debugPrint('[GH] ${r.requestOptions.method} ${r.requestOptions.path} -> ${r.statusCode}');
+    h.next(r);
+  }
+
+  @override
+  void onError(DioException e, ErrorInterceptorHandler h) {
+    debugPrint('[GH] ${e.requestOptions.method} ${e.requestOptions.path} -> ${e.response?.statusCode ?? e.type.name}');
+    h.next(e);
+  }
+}
+
+class GithubService {
+  GithubService(this._storage) {
+    _dio = Dio(BaseOptions(
+      baseUrl: 'https://api.github.com',
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+      sendTimeout: const Duration(seconds: 60),
+    ));
+    _dio.interceptors.addAll([
+      _AuthInterceptor(_storage),
+      _RetryInterceptor(_dio),
+      if (kDebugMode) _SafeLogInterceptor(),
+    ]);
+  }
+
+  final StorageService _storage;
+  late final Dio _dio;
+
+  Future<T> _guard<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on DioException catch (e) {
+      throw GithubException(_message(e));
+    }
+  }
+
+  String _message(DioException e) {
+    final code = e.response?.statusCode;
+    final data = e.response?.data;
+    var api = data is Map ? data['message']?.toString() : null;
+    if (data is Map && data['errors'] is List && (data['errors'] as List).isNotEmpty) {
+      final first = (data['errors'] as List).first;
+      if (first is Map && first['message'] != null) api = '${api ?? ''} ${first['message']}'.trim();
+    }
+    switch (code) {
+      case 401:
+        return 'Token GitHub invalide ou expiré.';
+      case 403:
+        return api ?? 'Accès refusé (scopes requis : repo et workflow).';
+      case 404:
+        return 'Ressource introuvable (dépôt ou workflow absent).';
+      case 422:
+        return api ?? 'Données refusées par GitHub (nom déjà utilisé ?).';
+    }
+    if (e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.connectionTimeout) {
+      return 'Connexion impossible. Vérifiez votre réseau.';
+    }
+    return api ?? 'Erreur réseau inattendue.';
+  }
+
+  /// Vérifie un token SANS le sauvegarder ; renvoie le login GitHub.
+  Future<String> verifyToken(String token) => _guard(() async {
+        final r = await _dio.get<dynamic>('/user',
+            options: Options(headers: {'Authorization': 'Bearer $token'}));
+        return (r.data as Map<String, dynamic>)['login'] as String;
+      });
+
+  Future<List<Repo>> listRepos() => _guard(() async {
+        final out = <Repo>[];
+        for (var page = 1; page <= 3; page++) {
+          final r = await _dio.get<dynamic>('/user/repos', queryParameters: {
+            'per_page': 100, 'page': page, 'sort': 'updated', 'affiliation': 'owner',
+          });
+          final list = (r.data as List).cast<Map<String, dynamic>>();
+          out.addAll(list.map(Repo.fromJson));
+          if (list.length < 100) break;
+        }
+        return out;
+      });
+
+  /// Dépôt public ; auto_init crée un premier commit (nécessaire à l'API Git Data).
+  Future<Repo> createRepo(String name) => _guard(() async {
+        final r = await _dio.post<dynamic>('/user/repos', data: {
+          'name': name,
+          'private': false,
+          'auto_init': true,
+          'description': 'Créé avec FlutterForge — Bomoko Solution',
+        });
+        return Repo.fromJson(r.data as Map<String, dynamic>);
+      });
+
+  Future<String?> _headCommit(String full, String branch) async {
+    try {
+      final r = await _dio.get<dynamic>('/repos/$full/git/ref/heads/$branch');
+      return ((r.data as Map<String, dynamic>)['object'] as Map<String, dynamic>)['sha'] as String;
+    } on DioException catch (e) {
+      final c = e.response?.statusCode;
+      if (c == 404 || c == 409) return null; // dépôt vide ou branche absente
+      rethrow;
+    }
+  }
+
+  String _mode(String path) =>
+      (path == 'gradlew' || path.endsWith('/gradlew') || path.endsWith('.sh')) ? '100755' : '100644';
+
+  /// Blobs → tree → commit → update ref, avec progression 0..1.
+  Future<void> uploadFiles({
+    required Repo repo,
+    required List<LocalFile> files,
+    required String message,
+    required void Function(double progress, String label) onProgress,
+  }) =>
+      _guard(() async {
+        final full = repo.fullName;
+        final branch = repo.defaultBranch;
+        var head = await _headCommit(full, branch);
+        if (head == null) {
+          // Dépôt vide : on crée un commit initial via l'API Contents.
+          onProgress(0, 'Initialisation du dépôt…');
+          await _dio.put<dynamic>('/repos/$full/contents/README.md', data: {
+            'message': 'Initial commit',
+            'content': base64Encode(utf8.encode('# ${repo.name}\n')),
+          });
+          head = await _headCommit(full, branch);
+          if (head == null) throw GithubException('Impossible d\'initialiser le dépôt.');
+        }
+        final commit = await _dio.get<dynamic>('/repos/$full/git/commits/$head');
+        final baseTree = ((commit.data as Map<String, dynamic>)['tree'] as Map<String, dynamic>)['sha'];
+
+        final entries = <Map<String, String>>[];
+        const batch = 6;
+        for (var i = 0; i < files.length; i += batch) {
+          final chunk = files.sublist(i, (i + batch).clamp(0, files.length));
+          final shas = await Future.wait(chunk.map((f) async {
+            final bytes = await f.file.readAsBytes();
+            final r = await _dio.post<dynamic>('/repos/$full/git/blobs',
+                data: {'content': base64Encode(bytes), 'encoding': 'base64'});
+            return (r.data as Map<String, dynamic>)['sha'] as String;
+          }));
+          for (var k = 0; k < chunk.length; k++) {
+            entries.add({'path': chunk[k].path, 'mode': _mode(chunk[k].path), 'type': 'blob', 'sha': shas[k]});
+          }
+          final done = (i + chunk.length) / files.length;
+          onProgress(done * 0.9, 'Envoi ${i + chunk.length}/${files.length} fichiers');
+        }
+        onProgress(0.92, 'Création de l\'arborescence…');
+        final tree = await _dio.post<dynamic>('/repos/$full/git/trees',
+            data: {'base_tree': baseTree, 'tree': entries});
+        onProgress(0.96, 'Création du commit…');
+        final newCommit = await _dio.post<dynamic>('/repos/$full/git/commits', data: {
+          'message': message,
+          'tree': (tree.data as Map<String, dynamic>)['sha'],
+          'parents': [head],
+        });
+        await _dio.patch<dynamic>('/repos/$full/git/refs/heads/$branch',
+            data: {'sha': (newCommit.data as Map<String, dynamic>)['sha']});
+        onProgress(1, 'Terminé');
+      });
+
+  /// Déclenche le workflow build.yml (ou le premier workflow actif).
+  Future<void> dispatchBuild(Repo repo) => _guard(() async {
+        Map<String, dynamic>? wf;
+        for (var i = 0; i < 6 && wf == null; i++) {
+          final r = await _dio.get<dynamic>('/repos/${repo.fullName}/actions/workflows');
+          final list = ((r.data as Map<String, dynamic>)['workflows'] as List)
+              .cast<Map<String, dynamic>>()
+              .where((w) => w['state'] == 'active')
+              .toList();
+          wf = list.where((w) => (w['path'] as String).endsWith('build.yml')).firstOrNull ??
+              list.firstOrNull;
+          // GitHub met quelques secondes à enregistrer un workflow tout juste poussé.
+          if (wf == null) await Future<void>.delayed(const Duration(seconds: 3));
+        }
+        if (wf == null) throw GithubException('Aucun workflow GitHub Actions trouvé dans ce dépôt.');
+        await _dio.post<dynamic>(
+            '/repos/${repo.fullName}/actions/workflows/${wf['id']}/dispatches',
+            data: {'ref': repo.defaultBranch});
+      });
+
+  Future<List<WorkflowRun>> listRuns(String fullName, {String? event}) => _guard(() async {
+        final r = await _dio.get<dynamic>('/repos/$fullName/actions/runs',
+            queryParameters: {'per_page': 10, if (event != null) 'event': event});
+        return ((r.data as Map<String, dynamic>)['workflow_runs'] as List)
+            .cast<Map<String, dynamic>>()
+            .map(WorkflowRun.fromJson)
+            .toList();
+      });
+}

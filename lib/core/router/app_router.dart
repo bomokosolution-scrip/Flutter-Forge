@@ -1,0 +1,45 @@
+import 'package:animations/animations.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../features/about/about_page.dart';
+import '../../features/home/home_page.dart';
+import '../../features/import/import_page.dart';
+import '../../features/onboarding/onboarding_page.dart';
+import '../../features/projects/project_detail_page.dart';
+import '../../features/projects/projects_page.dart';
+import '../../features/settings/settings_page.dart';
+import '../../features/shell/shell_page.dart';
+import '../../features/splash/splash_page.dart';
+import '../../shared/models/repo.dart';
+
+/// Transition FadeThrough (package animations) pour toutes les pages.
+CustomTransitionPage<void> _page(GoRouterState s, Widget child) => CustomTransitionPage<void>(
+      key: s.pageKey,
+      child: child,
+      transitionDuration: const Duration(milliseconds: 350),
+      transitionsBuilder: (context, anim, secondary, child) =>
+          FadeThroughTransition(animation: anim, secondaryAnimation: secondary, child: child),
+    );
+
+final appRouter = GoRouter(
+  initialLocation: '/',
+  routes: [
+    GoRoute(path: '/', pageBuilder: (c, s) => _page(s, const SplashPage())),
+    GoRoute(path: '/onboarding', pageBuilder: (c, s) => _page(s, const OnboardingPage())),
+    ShellRoute(
+      builder: (c, s, child) => ShellPage(location: s.uri.path, child: child),
+      routes: [
+        GoRoute(path: '/home', pageBuilder: (c, s) => _page(s, const HomePage())),
+        GoRoute(path: '/projects', pageBuilder: (c, s) => _page(s, const ProjectsPage())),
+        GoRoute(path: '/settings', pageBuilder: (c, s) => _page(s, const SettingsPage())),
+      ],
+    ),
+    GoRoute(
+        path: '/import',
+        pageBuilder: (c, s) => _page(s, ImportPage(zipPath: s.extra! as String))),
+    GoRoute(
+        path: '/repo',
+        pageBuilder: (c, s) => _page(s, ProjectDetailPage(repo: s.extra! as Repo))),
+    GoRoute(path: '/about', pageBuilder: (c, s) => _page(s, const AboutPage())),
+  ],
+);

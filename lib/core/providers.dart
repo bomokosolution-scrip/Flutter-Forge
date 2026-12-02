@@ -1,0 +1,32 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../shared/models/repo.dart';
+import '../shared/models/workflow_run.dart';
+import 'services/github_service.dart';
+import 'services/notification_service.dart';
+import 'services/storage_service.dart';
+
+final storageProvider = Provider<StorageService>((_) => StorageService());
+final notificationProvider = Provider<NotificationService>((_) => NotificationService());
+final githubProvider = Provider<GithubService>((ref) => GithubService(ref.watch(storageProvider)));
+
+final tokenProvider = FutureProvider<String?>((ref) => ref.watch(storageProvider).readToken());
+final reposProvider = FutureProvider<List<Repo>>((ref) => ref.watch(githubProvider).listRepos());
+final runsProvider = FutureProvider.family<List<WorkflowRun>, String>(
+    (ref, fullName) => ref.watch(githubProvider).listRuns(fullName));
+
+/// Dépôt « actif » (dernier utilisé), mémorisé entre les sessions.
+class ActiveRepoController extends StateNotifier<String?> {
+  ActiveRepoController(this._s) : super(null) {
+    _s.read('active_repo').then((v) {
+      if (v != null && v.isNotEmpty) state = v;
+    });
+  }
+  final StorageService _s;
+  Future<void> set(String fullName) async {
+    state = fullName;
+    await _s.write('active_repo', fullName);
+  }
+}
+
+final activeRepoProvider = StateNotifierProvider<ActiveRepoController, String?>(
+    (ref) => ActiveRepoController(ref.read(storageProvider)));
