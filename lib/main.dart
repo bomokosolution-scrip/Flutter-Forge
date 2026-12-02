@@ -8,7 +8,15 @@ import 'core/services/notification_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final notifications = NotificationService();
-  await Future.wait([notifications.init(), initializeDateFormatting()]);
+  // Une initialisation qui échoue ne doit jamais empêcher l'app de démarrer.
+  try {
+    await initializeDateFormatting();
+  } catch (_) {}
+  try {
+    await notifications.init();
+  } catch (e) {
+    debugPrint('Notifications indisponibles : $e');
+  }
   runApp(ProviderScope(
     overrides: [notificationProvider.overrideWithValue(notifications)],
     child: const ForgeApp(),

@@ -34,6 +34,14 @@ class SettingsController extends StateNotifier<AppSettings> {
   final NotificationService _n;
 
   Future<void> _load() async {
+    try {
+      await _loadValues();
+    } catch (_) {
+      state = const AppSettings(loaded: true); // valeurs par défaut
+    }
+  }
+
+  Future<void> _loadValues() async {
     final theme = await _s.read('theme');
     final lang = await _s.read('lang');
     final ob = await _s.read('onboarded');
