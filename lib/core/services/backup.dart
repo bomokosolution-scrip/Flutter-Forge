@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
-import 'package:pointycastle/export.dart';
+import 'package:pointycastle/export.dart' hide Signature;
 import 'signature_store.dart';
 
 /// Sauvegarde chiffrée d'une signature : AES-256-GCM, clé dérivée du mot de passe (PBKDF2-SHA256).

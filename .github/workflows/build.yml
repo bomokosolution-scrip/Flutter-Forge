@@ -29,4 +29,3 @@ jobs:
         with:
           name: FlutterForge-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          
