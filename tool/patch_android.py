@@ -35,4 +35,31 @@ for name in ('build.gradle.kts', 'build.gradle'):
                else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'")
         t += '\ndependencies {\n    ' + dep + '\n}\n'
     g.write_text(t)
+# Force compileSdk 36 sur tous les plugins (file_picker etc. sont compilés en 34,
+# alors que flutter_plugin_android_lifecycle exige >= 36).
+KTS = """
+subprojects {
+    afterEvaluate {
+        if (project.name != "app") {
+            extensions.findByName("android")?.withGroovyBuilder { "compileSdkVersion"(36) }
+        }
+    }
+}
+"""
+GROOVY = """
+subprojects {
+    afterEvaluate { p ->
+        if (p.name != 'app' && p.hasProperty('android')) { p.android.compileSdkVersion 36 }
+    }
+}
+"""
+for name, block in (('build.gradle.kts', KTS), ('build.gradle', GROOVY)):
+    r = Path('android') / name
+    if r.exists():
+        t = r.read_text()
+        if 'compileSdkVersion' not in t:
+            # Doit être déclaré AVANT evaluationDependsOn(":app")
+            i = t.find('subprojects {')
+            t = t[:i] + block.lstrip('\n') + '\n' + t[i:] if i >= 0 else t + block
+            r.write_text(t)
 print('Android patché : com.bomoko.flutter')
