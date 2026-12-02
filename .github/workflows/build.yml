@@ -21,7 +21,7 @@ jobs:
       - run: flutter pub get
       - name: Icônes (mipmap Android + iOS)
         run: dart run flutter_launcher_icons
-      - run: flutter build apk --release
+      - run: flutter build apk --release --dart-define=GH_CLIENT_ID=${{ vars.GH_CLIENT_ID }}
       - uses: actions/upload-artifact@v4
         with:
           name: FlutterForge-apk
