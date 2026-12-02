@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_filex/open_filex.dart';
@@ -5,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/providers.dart';
 import '../../core/services/github_service.dart';
+import '../../core/utils/format.dart';
 import '../../core/utils/launcher.dart';
 import '../models/workflow_run.dart';
 import '../../features/projects/build_tracker.dart';
@@ -21,6 +23,22 @@ class BuildPanel extends ConsumerStatefulWidget {
 
 class _BuildPanelState extends ConsumerState<BuildPanel> {
   double? _dl; // null = pas de téléchargement en cours
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    // Rafraîchit le chronomètre chaque seconde tant que le build tourne.
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && ref.read(buildTrackerProvider).busy) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
 
   void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
@@ -68,6 +86,21 @@ class _BuildPanelState extends ConsumerState<BuildPanel> {
             else
               StatusBadge(status: run?.status ?? 'queued', conclusion: run?.conclusion),
           ]),
+          if (run != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('⏱ ${formatDuration(run.elapsed)}',
+                  style: Theme.of(context).textTheme.bodySmall),
+            ),
+          if (run != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                  s.isPrivate
+                      ? '💳 ≈ ${s.billableMinutes} min facturables (estimation, dépôt privé)'
+                      : '🆓 Dépôt public : minutes gratuites',
+                  style: Theme.of(context).textTheme.bodySmall),
+            ),
           if (s.busy) ...[
             const SizedBox(height: 12),
             LinearProgressIndicator(
@@ -142,6 +175,8 @@ class _StepRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontWeight: running ? FontWeight.w700 : FontWeight.w400)),
         ),
+        if (step.elapsed != null && !step.skipped)
+          Text(formatDuration(step.elapsed!), style: const TextStyle(fontSize: 12, color: Colors.grey)),
       ]),
     );
   }

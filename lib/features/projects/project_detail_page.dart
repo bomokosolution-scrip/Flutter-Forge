@@ -6,6 +6,7 @@ import '../../core/utils/format.dart';
 import '../../core/utils/launcher.dart';
 import '../../shared/models/repo.dart';
 import '../../shared/widgets/animated_card.dart';
+import '../../shared/widgets/billable_text.dart';
 import '../../core/services/github_service.dart';
 import '../../shared/widgets/build_options_card.dart';
 import '../../shared/widgets/build_panel.dart';
@@ -104,7 +105,8 @@ class ProjectDetailPage extends ConsumerWidget {
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text('#${r.number} · ${r.title}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleSmall),
-                                Text(formatDate(r.createdAt, lang), style: t.bodySmall),
+                                Text('${formatDate(r.createdAt, lang)}${r.isDone ? ' · ⏱ ${formatDuration(r.elapsed)}' : ''}', style: t.bodySmall),
+                                BillableText(fullName: repo.fullName, run: r, isPrivate: repo.isPrivate),
                               ]),
                             ),
                             StatusBadge(status: r.status, conclusion: r.conclusion),

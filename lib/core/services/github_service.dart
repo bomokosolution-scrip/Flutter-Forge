@@ -330,14 +330,37 @@ class GithubService {
             .toList();
       });
 
-  Future<List<BuildStep>> listSteps(String fullName, int runId) => _guard(() async {
+  /// Étapes des jobs + estimation des minutes facturables (chaque job est arrondi à la minute
+  /// supérieure ; coefficient Linux ×1, Windows ×2, macOS ×10, self-hosted ×0).
+  /// Seuls les dépôts privés consomment le quota ; les dépôts publics sont gratuits.
+  Future<({List<BuildStep> steps, int billableMinutes})> listJobs(String fullName, int runId) =>
+      _guard(() async {
         final r = await _dio.get<dynamic>('/repos/$fullName/actions/runs/$runId/jobs');
         final jobs = ((r.data as Map<String, dynamic>)['jobs'] as List).cast<Map<String, dynamic>>();
-        return [
-          for (final j in jobs)
-            for (final st in ((j['steps'] as List?) ?? []).cast<Map<String, dynamic>>())
-              BuildStep(st['name'] as String, st['status'] as String, st['conclusion'] as String?),
-        ];
+        final steps = <BuildStep>[];
+        var billable = 0;
+        for (final j in jobs) {
+          final labels = ((j['labels'] as List?) ?? []).map((e) => e.toString().toLowerCase()).toList();
+          final mult = labels.contains('self-hosted')
+              ? 0
+              : labels.any((l) => l.contains('macos'))
+                  ? 10
+                  : labels.any((l) => l.contains('windows'))
+                      ? 2
+                      : 1;
+          final start = DateTime.tryParse((j['started_at'] as String?) ?? '');
+          if (start != null) {
+            final end = DateTime.tryParse((j['completed_at'] as String?) ?? '') ?? DateTime.now().toUtc();
+            final secs = end.difference(start).inSeconds;
+            billable += (secs <= 0 ? 1 : (secs / 60).ceil()) * mult;
+          }
+          for (final st in ((j['steps'] as List?) ?? []).cast<Map<String, dynamic>>()) {
+            steps.add(BuildStep(st['name'] as String, st['status'] as String, st['conclusion'] as String?,
+                startedAt: DateTime.tryParse((st['started_at'] as String?) ?? ''),
+                completedAt: DateTime.tryParse((st['completed_at'] as String?) ?? '')));
+          }
+        }
+        return (steps: steps, billableMinutes: billable);
       });
 
   /// Télécharge l'artifact du run, en extrait l'APK et renvoie le fichier.

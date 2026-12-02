@@ -10,6 +10,7 @@ import '../../core/utils/format.dart';
 import '../../core/utils/launcher.dart';
 import '../settings/settings_controller.dart';
 import '../../shared/widgets/animated_card.dart';
+import '../../shared/widgets/billable_text.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/forge_button.dart';
 import '../../shared/widgets/skeleton.dart';
@@ -130,6 +131,8 @@ class _History extends ConsumerWidget {
           message: 'Créez un dépôt ou importez un projet pour commencer.');
     }
     final lang = ref.watch(settingsProvider.select((s) => s.lang));
+    final isPrivate =
+        ref.watch(reposProvider).valueOrNull?.where((x) => x.fullName == active).firstOrNull?.isPrivate;
     return ref.watch(runsProvider(active)).when(
           loading: () => const SkeletonList(),
           error: (e, _) => EmptyState(
@@ -151,7 +154,9 @@ class _History extends ConsumerWidget {
                             Text('#${r.number} · $active',
                                 maxLines: 1, overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleSmall),
-                            Text(formatDate(r.createdAt, lang), style: Theme.of(context).textTheme.bodySmall),
+                            Text('${formatDate(r.createdAt, lang)}${r.isDone ? ' · ⏱ ${formatDuration(r.elapsed)}' : ''}',
+                                style: Theme.of(context).textTheme.bodySmall),
+                            BillableText(fullName: active, run: r, isPrivate: isPrivate),
                           ])),
                           StatusBadge(status: r.status, conclusion: r.conclusion),
                         ]),

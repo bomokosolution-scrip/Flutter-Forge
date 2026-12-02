@@ -34,3 +34,7 @@ final activeRepoProvider = StateNotifierProvider<ActiveRepoController, String?>(
 
 final signatureStoreProvider = Provider<SignatureStore>((ref) => SignatureStore(ref.watch(storageProvider)));
 final signatureProvider = FutureProvider<Signature?>((ref) => ref.watch(signatureStoreProvider).load());
+
+/// Minutes facturables estimées d'un run terminé (mis en cache : un run terminé ne change plus).
+final runBillableProvider = FutureProvider.family<int, ({String fullName, int runId})>((ref, a) async =>
+    (await ref.watch(githubProvider).listJobs(a.fullName, a.runId)).billableMinutes);

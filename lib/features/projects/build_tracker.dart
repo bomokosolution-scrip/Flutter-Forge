@@ -9,11 +9,13 @@ import '../../shared/models/workflow_run.dart';
 enum BuildPhase { idle, dispatching, running, done, failed }
 
 class BuildState {
-  const BuildState({this.phase = BuildPhase.idle, this.run, this.error, this.repo, this.steps = const []});
+  const BuildState({this.phase = BuildPhase.idle, this.run, this.error, this.repo, this.steps = const [], this.billableMinutes = 0, this.isPrivate = false});
   final BuildPhase phase;
   final WorkflowRun? run;
   final String? error, repo;
   final List<BuildStep> steps;
+  final int billableMinutes;
+  final bool isPrivate;
   bool get busy => phase == BuildPhase.dispatching || phase == BuildPhase.running;
 }
 
@@ -71,8 +73,11 @@ class BuildTracker extends StateNotifier<BuildState> {
       } else {
         final run = fresh.first;
         var steps = state.steps;
+        var billable = state.billableMinutes;
         try {
-          steps = await _ref.read(githubProvider).listSteps(repo.fullName, run.id);
+          final info = await _ref.read(githubProvider).listJobs(repo.fullName, run.id);
+          steps = info.steps;
+          billable = info.billableMinutes;
         } on GithubException {
           // on garde les étapes précédentes
         }
@@ -82,7 +87,9 @@ class BuildTracker extends StateNotifier<BuildState> {
             phase: run.isDone ? BuildPhase.done : BuildPhase.running,
             run: run,
             repo: repo.fullName,
-            steps: steps);
+            steps: steps,
+            billableMinutes: billable,
+            isPrivate: repo.isPrivate);
         if (key != _lastKey) {
           _lastKey = key;
           _ref.invalidate(runsProvider(repo.fullName));

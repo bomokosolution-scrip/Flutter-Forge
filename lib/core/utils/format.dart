@@ -8,3 +8,9 @@ String formatBytes(int b) {
 
 String formatDate(DateTime d, String lang) =>
     DateFormat('dd MMM, HH:mm', lang).format(d.toLocal());
+
+String formatDuration(Duration d) {
+  final m = d.inMinutes;
+  final sec = d.inSeconds % 60;
+  return m > 0 ? '$m min ${sec.toString().padLeft(2, '0')} s' : '$sec s';
+}
