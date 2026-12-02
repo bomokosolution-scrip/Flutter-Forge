@@ -43,7 +43,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   String? _error, _target;
   List<LocalFile> _files = [];
   List<_Node> _tree = [];
-  bool _addWorkflow = true, _hasWorkflow = false, _hasPubspec = false;
+  bool _replaceAll = false, _addWorkflow = true, _hasWorkflow = false, _hasPubspec = false;
   Repo? _uploaded;
 
   @override
@@ -143,6 +143,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
             repo: repo,
             files: files,
             message: 'Import via FlutterForge',
+            deleteMissing: _replaceAll,
             onProgress: (v, l) {
               if (mounted) setState(() {
                 _progress = v;
@@ -246,6 +247,13 @@ class _ImportPageState extends ConsumerState<ImportPage> {
               value: _addWorkflow,
               onChanged: (v) => setState(() => _addWorkflow = v),
             ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Remplacer tout le projet'),
+            subtitle: const Text('Supprime du dépôt les fichiers absents du ZIP. Sinon, seuls les fichiers du ZIP sont ajoutés ou remplacés.'),
+            value: _replaceAll,
+            onChanged: (v) => setState(() => _replaceAll = v),
+          ),
           reposAsync.when(
             loading: () => const LinearProgressIndicator(),
             error: (e, _) => Text(e.toString()),

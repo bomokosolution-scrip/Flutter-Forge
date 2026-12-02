@@ -9,10 +9,11 @@ import '../../shared/models/workflow_run.dart';
 enum BuildPhase { idle, dispatching, running, done, failed }
 
 class BuildState {
-  const BuildState({this.phase = BuildPhase.idle, this.run, this.error, this.repo});
+  const BuildState({this.phase = BuildPhase.idle, this.run, this.error, this.repo, this.steps = const []});
   final BuildPhase phase;
   final WorkflowRun? run;
   final String? error, repo;
+  final List<BuildStep> steps;
   bool get busy => phase == BuildPhase.dispatching || phase == BuildPhase.running;
 }
 
@@ -60,9 +61,19 @@ class BuildTracker extends StateNotifier<BuildState> {
         }
       } else {
         final run = fresh.first;
-        final key = '${run.status}/${run.conclusion}';
+        var steps = state.steps;
+        try {
+          steps = await _ref.read(githubProvider).listSteps(repo.fullName, run.id);
+        } on GithubException {
+          // on garde les étapes précédentes
+        }
+        final current = steps.where((st) => !st.isDone).firstOrNull?.name;
+        final key = '${run.status}/${run.conclusion}/$current';
         state = BuildState(
-            phase: run.isDone ? BuildPhase.done : BuildPhase.running, run: run, repo: repo.fullName);
+            phase: run.isDone ? BuildPhase.done : BuildPhase.running,
+            run: run,
+            repo: repo.fullName,
+            steps: steps);
         if (key != _lastKey) {
           _lastKey = key;
           _ref.invalidate(runsProvider(repo.fullName));
@@ -76,7 +87,7 @@ class BuildTracker extends StateNotifier<BuildState> {
           } else {
             await notif.show(NotifChannel.build, _notifId,
                 run.status == 'in_progress' ? 'Build en cours…' : 'Build en file d\'attente',
-                repo.fullName, ongoing: true);
+                current ?? repo.fullName, ongoing: true);
           }
         }
         if (run.isDone) return;
@@ -84,7 +95,7 @@ class BuildTracker extends StateNotifier<BuildState> {
     } on GithubException {
       // Erreur passagère : on réessaie au prochain cycle.
     }
-    _schedule(repo, since, const Duration(seconds: 10));
+    _schedule(repo, since, const Duration(seconds: 6));
   }
 
   @override

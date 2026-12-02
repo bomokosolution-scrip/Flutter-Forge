@@ -67,6 +67,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text(AppTexts.slogan, style: t.bodyLarge),
       const SizedBox(height: 16),
+      const _ActiveRepoCard(),
       AnimatedCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -150,5 +151,59 @@ class _History extends ConsumerWidget {
                   ],
                 ),
         );
+  }
+}
+
+class _ActiveRepoCard extends ConsumerWidget {
+  const _ActiveRepoCard();
+
+  void _pick(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => Consumer(builder: (ctx, ref, _) {
+        final active = ref.watch(activeRepoProvider);
+        return ref.watch(reposProvider).when(
+              loading: () => const Padding(padding: EdgeInsets.all(16), child: SkeletonList()),
+              error: (e, _) => Padding(padding: const EdgeInsets.all(24), child: Text(e.toString())),
+              data: (repos) => repos.isEmpty
+                  ? const Padding(padding: EdgeInsets.all(24), child: Text('Aucun dépôt. Créez-en un ci-dessus.'))
+                  : ListView(shrinkWrap: true, children: [
+                      for (final r in repos)
+                        ListTile(
+                          leading: Icon(r.isPrivate ? Icons.lock_outline : Icons.folder, color: AppColors.accent),
+                          title: Text(r.name, overflow: TextOverflow.ellipsis),
+                          trailing: r.fullName == active ? const Icon(Icons.check_circle, color: AppColors.success) : null,
+                          onTap: () {
+                            ref.read(activeRepoProvider.notifier).set(r.fullName);
+                            Navigator.pop(ctx);
+                          },
+                        ),
+                    ]),
+            );
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(activeRepoProvider);
+    final t = Theme.of(context).textTheme;
+    return AnimatedCard(
+      onTap: () => _pick(context),
+      child: Row(children: [
+        const Icon(Icons.folder_special_outlined, color: AppColors.accent),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Dépôt actif', style: t.bodySmall),
+            Text(active ?? 'Aucun — appuyez pour choisir',
+                style: t.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ]),
+        ),
+        TextButton(onPressed: () => context.go('/projects'), child: const Text('Tous')),
+        const Icon(Icons.unfold_more),
+      ]),
+    );
   }
 }

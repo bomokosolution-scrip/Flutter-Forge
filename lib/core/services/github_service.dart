@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../shared/models/local_file.dart';
@@ -178,6 +180,7 @@ class GithubService {
     required List<LocalFile> files,
     required String message,
     required void Function(double progress, String label) onProgress,
+    bool deleteMissing = false,
   }) =>
       _guard(() async {
         final full = repo.fullName;
@@ -196,7 +199,7 @@ class GithubService {
         final commit = await _dio.get<dynamic>('/repos/$full/git/commits/$head');
         final baseTree = ((commit.data as Map<String, dynamic>)['tree'] as Map<String, dynamic>)['sha'];
 
-        final entries = <Map<String, String>>[];
+        final entries = <Map<String, dynamic>>[];
         const batch = 6;
         for (var i = 0; i < files.length; i += batch) {
           final chunk = files.sublist(i, (i + batch).clamp(0, files.length));
@@ -211,6 +214,19 @@ class GithubService {
           }
           final done = (i + chunk.length) / files.length;
           onProgress(done * 0.9, 'Envoi ${i + chunk.length}/${files.length} fichiers');
+        }
+        if (deleteMissing) {
+          // Mode « remplacer tout » : supprime les fichiers absents du ZIP (sauf .github/).
+          onProgress(0.91, 'Recherche des fichiers à supprimer…');
+          final t = await _dio.get<dynamic>('/repos/$full/git/trees/$baseTree',
+              queryParameters: {'recursive': 1});
+          final keep = files.map((f) => f.path).toSet();
+          for (final e in ((t.data as Map<String, dynamic>)['tree'] as List).cast<Map<String, dynamic>>()) {
+            final path = e['path'] as String;
+            if (e['type'] == 'blob' && !keep.contains(path) && !path.startsWith('.github/')) {
+              entries.add({'path': path, 'mode': e['mode'], 'type': 'blob', 'sha': null});
+            }
+          }
         }
         onProgress(0.92, 'Création de l\'arborescence…');
         final tree = await _dio.post<dynamic>('/repos/$full/git/trees',
@@ -253,5 +269,49 @@ class GithubService {
             .cast<Map<String, dynamic>>()
             .map(WorkflowRun.fromJson)
             .toList();
+      });
+
+  Future<List<BuildStep>> listSteps(String fullName, int runId) => _guard(() async {
+        final r = await _dio.get<dynamic>('/repos/$fullName/actions/runs/$runId/jobs');
+        final jobs = ((r.data as Map<String, dynamic>)['jobs'] as List).cast<Map<String, dynamic>>();
+        return [
+          for (final j in jobs)
+            for (final st in ((j['steps'] as List?) ?? []).cast<Map<String, dynamic>>())
+              BuildStep(st['name'] as String, st['status'] as String, st['conclusion'] as String?),
+        ];
+      });
+
+  /// Télécharge l'artifact du run, en extrait l'APK et renvoie le fichier.
+  Future<File> downloadApk({
+    required String fullName,
+    required int runId,
+    required String dirPath,
+    required void Function(double progress) onProgress,
+  }) =>
+      _guard(() async {
+        final list = await _dio.get<dynamic>('/repos/$fullName/actions/runs/$runId/artifacts');
+        final arts = ((list.data as Map<String, dynamic>)['artifacts'] as List)
+            .cast<Map<String, dynamic>>()
+            .where((a) => a['expired'] != true)
+            .toList();
+        if (arts.isEmpty) throw GithubException('Aucun artifact disponible (expiré ou build sans APK).');
+        // L'API répond par une redirection vers une URL signée : on la lit sans la suivre,
+        // pour ne jamais envoyer le token à un autre domaine.
+        final r = await _dio.get<dynamic>('/repos/$fullName/actions/artifacts/${arts.first['id']}/zip',
+            options: Options(followRedirects: false, validateStatus: (s) => s != null && s < 400));
+        final url = r.headers.value('location');
+        if (url == null) throw GithubException('Lien de téléchargement introuvable.');
+        final zip = File('$dirPath/artifact_$runId.zip');
+        await Dio().download(url, zip.path, onReceiveProgress: (got, total) {
+          if (total > 0) onProgress(got / total * 0.9);
+        });
+        final archive = ZipDecoder().decodeBytes(await zip.readAsBytes());
+        final apk = archive.files.where((f) => f.isFile && f.name.endsWith('.apk')).firstOrNull;
+        if (apk == null) throw GithubException("Aucun fichier APK dans l'artifact.");
+        final out = File('$dirPath/${fullName.split('/').last}-$runId.apk');
+        await out.writeAsBytes(apk.content as List<int>);
+        await zip.delete();
+        onProgress(1);
+        return out;
       });
 }

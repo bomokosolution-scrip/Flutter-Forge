@@ -69,13 +69,14 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
   }
 }
 
-class _RepoTile extends StatelessWidget {
+class _RepoTile extends ConsumerWidget {
   const _RepoTile(this.repo);
   final Repo repo;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
+    final isActive = ref.watch(activeRepoProvider) == repo.fullName;
     return AnimatedCard(
       onTap: () => context.push('/repo', extra: repo),
       child: Row(children: [
@@ -84,11 +85,22 @@ class _RepoTile extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(repo.name, style: t.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (repo.description != null)
-              Text(repo.description!, style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(isActive ? 'Dépôt actif' : (repo.description ?? repo.defaultBranch),
+                style: t.bodySmall?.copyWith(color: isActive ? AppColors.success : null),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
           ]),
         ),
-        Icon(repo.isPrivate ? Icons.lock_outline : Icons.public, size: 18),
+        IconButton(
+          tooltip: 'Choisir comme dépôt actif',
+          icon: Icon(isActive ? Icons.check_circle : Icons.radio_button_unchecked,
+              color: isActive ? AppColors.success : null),
+          onPressed: () {
+            ref.read(activeRepoProvider.notifier).set(repo.fullName);
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text('Dépôt actif : ${repo.name}')));
+          },
+        ),
       ]),
     );
   }

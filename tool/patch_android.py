@@ -8,7 +8,8 @@ s = m.read_text()
 if 'POST_NOTIFICATIONS' not in s:
     perms = ('    <uses-permission android:name="android.permission.INTERNET"/>\n'
              '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n'
-             '    <uses-permission android:name="android.permission.VIBRATE"/>\n')
+             '    <uses-permission android:name="android.permission.VIBRATE"/>\n'
+             '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n')
     s = s.replace('<application', perms + '    <application', 1)
 intent = '<intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>'
 if 'android:scheme="https"' not in s:

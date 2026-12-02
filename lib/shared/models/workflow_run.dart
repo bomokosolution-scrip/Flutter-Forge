@@ -27,3 +27,13 @@ class WorkflowRun {
   bool get isDone => status == 'completed';
   bool get isSuccess => isDone && conclusion == 'success';
 }
+
+/// Étape d'un job GitHub Actions (checkout, flutter pub get, build apk…).
+class BuildStep {
+  const BuildStep(this.name, this.status, this.conclusion);
+  final String name, status;
+  final String? conclusion;
+  bool get isDone => status == 'completed';
+  bool get failed => isDone && conclusion == 'failure';
+  bool get skipped => isDone && (conclusion == 'skipped' || conclusion == 'cancelled');
+}
