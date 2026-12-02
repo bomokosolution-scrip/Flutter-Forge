@@ -1,6 +1,7 @@
-/// Workflow injecté automatiquement dans les projets importés qui n'en ont pas.
-const workflowTemplate = r'''name: Build APK
+name: Build FlutterForge APK
 on:
+  push:
+    branches: [main, master]
   workflow_dispatch:
 jobs:
   build:
@@ -15,13 +16,13 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Générer android/ si absent
-        run: |
-          if [ ! -d android ]; then flutter create --platforms=android .; fi
+      - name: Générer les dossiers plateforme
+        run: bash tool/setup_android.sh
       - run: flutter pub get
-      - run: flutter build apk --release
+      - name: Icônes (mipmap Android + iOS)
+        run: dart run flutter_launcher_icons
+      - run: flutter build apk --release --dart-define=GH_CLIENT_ID=${{ vars.GH_CLIENT_ID }}
       - uses: actions/upload-artifact@v4
         with:
-          name: app-release-apk
+          name: FlutterForge-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-''';

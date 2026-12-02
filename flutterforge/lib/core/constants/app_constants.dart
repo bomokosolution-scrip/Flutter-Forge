@@ -18,6 +18,8 @@ class AppTexts {
   static const waUrl = 'https://wa.me/243891989036';
   static const waMessage =
       "Bonjour Bomoko Solution, j'utilise FlutterForge et j'aimerais échanger avec vous.";
+  /// Client ID de l'OAuth App GitHub (Device Flow). Fourni au build : --dart-define=GH_CLIENT_ID=...
+  static const githubClientId = String.fromEnvironment('GH_CLIENT_ID');
   static const tokenUrl =
       'https://github.com/settings/tokens/new?scopes=repo,workflow&description=FlutterForge';
 }

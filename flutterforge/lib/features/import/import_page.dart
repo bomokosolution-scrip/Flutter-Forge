@@ -14,6 +14,7 @@ import '../../core/utils/format.dart';
 import '../../shared/models/local_file.dart';
 import '../../shared/models/repo.dart';
 import '../../shared/widgets/animated_card.dart';
+import '../../shared/widgets/build_options_card.dart';
 import '../../shared/widgets/build_panel.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/forge_button.dart';
@@ -290,6 +291,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
           Center(child: Text('Projet envoyé vers ${_uploaded?.fullName}', style: t.titleMedium, textAlign: TextAlign.center)),
           const SizedBox(height: 16),
           const BuildPanel(),
+          if (!tracker.busy) const BuildOptionsCard(),
           if (tracker.phase == BuildPhase.idle || tracker.phase == BuildPhase.failed)
             SizedBox(
                 width: double.infinity,

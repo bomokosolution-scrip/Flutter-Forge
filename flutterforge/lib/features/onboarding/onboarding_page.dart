@@ -8,6 +8,7 @@ import '../../core/utils/launcher.dart';
 import '../../shared/widgets/app_logo.dart';
 import '../../shared/widgets/forge_button.dart';
 import '../../shared/widgets/lottie_view.dart';
+import '../auth/device_login_sheet.dart';
 import '../settings/settings_controller.dart';
 
 class OnboardingPage extends ConsumerStatefulWidget {
@@ -58,6 +59,15 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     }
   }
 
+  Future<void> _deviceLogin() async {
+    final login = await showDeviceLogin(context);
+    if (login == null || !mounted) return;
+    await ref.read(notificationProvider).requestPermission();
+    if (!mounted) return;
+    setState(() => _login = login);
+    _next();
+  }
+
   Future<void> _finish() async {
     await ref.read(settingsProvider.notifier).setOnboarded();
     if (mounted) context.go('/home');
@@ -90,6 +100,12 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           Text('Token (scopes : repo + workflow). Stocké chiffré sur votre appareil.',
               style: t.bodyMedium, textAlign: TextAlign.center),
           const SizedBox(height: 16),
+          if (AppTexts.githubClientId.isNotEmpty) ...[
+            SizedBox(
+                width: double.infinity,
+                child: ForgeButton(label: 'Se connecter avec GitHub', icon: Icons.login, onPressed: _deviceLogin)),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('ou collez un token')),
+          ],
           TextField(
             controller: _token,
             obscureText: _hide,

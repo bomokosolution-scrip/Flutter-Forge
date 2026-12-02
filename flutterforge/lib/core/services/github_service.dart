@@ -1,11 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:pinenacl/x25519.dart';
+import '../constants/workflow_template.dart';
 import '../../shared/models/local_file.dart';
 import '../../shared/models/repo.dart';
 import '../../shared/models/workflow_run.dart';
+import 'signature_store.dart';
 import 'storage_service.dart';
 
 class GithubException implements Exception {
@@ -150,10 +154,10 @@ class GithubService {
       });
 
   /// Dépôt public ; auto_init crée un premier commit (nécessaire à l'API Git Data).
-  Future<Repo> createRepo(String name) => _guard(() async {
+  Future<Repo> createRepo(String name, {bool private = false}) => _guard(() async {
         final r = await _dio.post<dynamic>('/user/repos', data: {
           'name': name,
-          'private': false,
+          'private': private,
           'auto_init': true,
           'description': 'Créé avec FlutterForge — Bomoko Solution',
         });
@@ -242,8 +246,8 @@ class GithubService {
         onProgress(1, 'Terminé');
       });
 
-  /// Déclenche le workflow build.yml (ou le premier workflow actif).
-  Future<void> dispatchBuild(Repo repo) => _guard(() async {
+  /// Déclenche le workflow (mode debug/release + signature) ; secours sans inputs pour les anciens workflows.
+  Future<void> dispatchBuild(Repo repo, {bool release = true, bool sign = false}) => _guard(() async {
         Map<String, dynamic>? wf;
         for (var i = 0; i < 6 && wf == null; i++) {
           final r = await _dio.get<dynamic>('/repos/${repo.fullName}/actions/workflows');
@@ -257,9 +261,64 @@ class GithubService {
           if (wf == null) await Future<void>.delayed(const Duration(seconds: 3));
         }
         if (wf == null) throw GithubException('Aucun workflow GitHub Actions trouvé dans ce dépôt.');
-        await _dio.post<dynamic>(
-            '/repos/${repo.fullName}/actions/workflows/${wf['id']}/dispatches',
-            data: {'ref': repo.defaultBranch});
+        final url = '/repos/${repo.fullName}/actions/workflows/${wf['id']}/dispatches';
+        try {
+          await _dio.post<dynamic>(url, data: {
+            'ref': repo.defaultBranch,
+            'inputs': {'build_mode': release ? 'release' : 'debug', 'sign': sign ? 'true' : 'false'},
+          });
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 422) rethrow;
+          // Ancien workflow sans inputs : acceptable seulement pour un build release non signé.
+          if (!release || sign) {
+            throw GithubException(
+                'Ce dépôt utilise un ancien workflow sans options de build. Ouvrez le dépôt (onglet Projets) puis « Mettre à jour le workflow ».');
+          }
+          await _dio.post<dynamic>(url, data: {'ref': repo.defaultBranch});
+        }
+      });
+
+  /// Envoie la signature dans les secrets GitHub Actions du dépôt (chiffrée avec sa clé publique).
+  Future<void> syncSigningSecrets(Repo repo, Signature sig) => _guard(() async {
+        final k = await _dio.get<dynamic>('/repos/${repo.fullName}/actions/secrets/public-key');
+        final data = k.data as Map<String, dynamic>;
+        final box = SealedBox(PublicKey(base64Decode(data['key'] as String)));
+        Future<void> put(String name, String value) async {
+          final enc = box.encrypt(Uint8List.fromList(utf8.encode(value)));
+          await _dio.put<dynamic>('/repos/${repo.fullName}/actions/secrets/$name', data: {
+            'encrypted_value': base64Encode(Uint8List.fromList(enc)),
+            'key_id': data['key_id'],
+          });
+        }
+
+        await put('ANDROID_SIGN_KIND', sig.isPem ? 'pem' : 'keystore');
+        if (sig.isPem) {
+          await put('ANDROID_KEY_PEM', sig.keyPem);
+          await put('ANDROID_CERT_PEM', sig.certPem);
+        } else {
+          await put('ANDROID_KEYSTORE_BASE64', sig.keystoreB64);
+        }
+        await put('ANDROID_KEYSTORE_PASSWORD', sig.storePass);
+        await put('ANDROID_KEY_ALIAS', sig.alias);
+        await put('ANDROID_KEY_PASSWORD', sig.keyPass);
+      });
+
+  /// Remplace .github/workflows/build.yml par le modèle FlutterForge (options debug/release + signature).
+  Future<void> updateWorkflow(Repo repo) => _guard(() async {
+        final path = '/repos/${repo.fullName}/contents/.github/workflows/build.yml';
+        String? sha;
+        try {
+          final r = await _dio.get<dynamic>(path, queryParameters: {'ref': repo.defaultBranch});
+          sha = (r.data as Map<String, dynamic>)['sha'] as String?;
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 404) rethrow;
+        }
+        await _dio.put<dynamic>(path, data: {
+          'message': 'Mise à jour du workflow (FlutterForge)',
+          'content': base64Encode(utf8.encode(workflowTemplate)),
+          'branch': repo.defaultBranch,
+          if (sha != null) 'sha': sha,
+        });
       });
 
   Future<List<WorkflowRun>> listRuns(String fullName, {String? event}) => _guard(() async {

@@ -3,6 +3,7 @@ import '../shared/models/repo.dart';
 import '../shared/models/workflow_run.dart';
 import 'services/github_service.dart';
 import 'services/notification_service.dart';
+import 'services/signature_store.dart';
 import 'services/storage_service.dart';
 
 final storageProvider = Provider<StorageService>((_) => StorageService());
@@ -30,3 +31,6 @@ class ActiveRepoController extends StateNotifier<String?> {
 
 final activeRepoProvider = StateNotifierProvider<ActiveRepoController, String?>(
     (ref) => ActiveRepoController(ref.read(storageProvider)));
+
+final signatureStoreProvider = Provider<SignatureStore>((ref) => SignatureStore(ref.watch(storageProvider)));
+final signatureProvider = FutureProvider<Signature?>((ref) => ref.watch(signatureStoreProvider).load());

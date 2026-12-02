@@ -6,6 +6,8 @@ import '../../core/utils/format.dart';
 import '../../core/utils/launcher.dart';
 import '../../shared/models/repo.dart';
 import '../../shared/widgets/animated_card.dart';
+import '../../core/services/github_service.dart';
+import '../../shared/widgets/build_options_card.dart';
 import '../../shared/widgets/build_panel.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/forge_button.dart';
@@ -44,6 +46,7 @@ class ProjectDetailPage extends ConsumerWidget {
                 ),
               ]),
             ),
+            if (!tracker.busy) const BuildOptionsCard(),
             Row(children: [
               Expanded(
                 child: ForgeButton(
@@ -59,6 +62,31 @@ class ProjectDetailPage extends ConsumerWidget {
               const SizedBox(width: 8),
               ForgeButton(label: 'GitHub', icon: Icons.open_in_new, tonal: true, onPressed: () => openUrl(context, repo.htmlUrl)),
             ]),
+            TextButton.icon(
+              icon: const Icon(Icons.update, size: 18),
+              label: const Text('Mettre à jour le workflow de build'),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Mettre à jour le workflow ?'),
+                    content: const Text('Le fichier .github/workflows/build.yml sera remplacé par le modèle FlutterForge (Debug/Release + signature).'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mettre à jour')),
+                    ],
+                  ),
+                );
+                if (ok != true || !context.mounted) return;
+                final m = ScaffoldMessenger.of(context);
+                try {
+                  await ref.read(githubProvider).updateWorkflow(repo);
+                  m.showSnackBar(const SnackBar(content: Text('Workflow mis à jour ✅')));
+                } on GithubException catch (e) {
+                  m.showSnackBar(SnackBar(content: Text(e.message)));
+                }
+              },
+            ),
             const SizedBox(height: 16),
             const BuildPanel(),
             Text('Derniers builds', style: t.titleMedium),

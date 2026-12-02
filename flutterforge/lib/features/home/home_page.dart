@@ -23,7 +23,7 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   final _name = TextEditingController();
-  bool _creating = false;
+  bool _creating = false, _private = false;
 
   @override
   void dispose() {
@@ -42,7 +42,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
     setState(() => _creating = true);
     try {
-      final repo = await ref.read(githubProvider).createRepo(name);
+      final repo = await ref.read(githubProvider).createRepo(name, private: _private);
       await ref.read(activeRepoProvider.notifier).set(repo.fullName);
       ref.invalidate(reposProvider);
       _name.clear();
@@ -80,6 +80,14 @@ class _HomePageState extends ConsumerState<HomePage> {
               controller: _name,
               autocorrect: false,
               decoration: const InputDecoration(labelText: 'Nom du dépôt', hintText: 'mon-app-flutter')),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Dépôt privé'),
+            subtitle: Text(_private ? 'Code visible par vous seul (minutes GitHub Actions limitées).' : 'Public : code visible de tous, builds gratuits.'),
+            secondary: Icon(_private ? Icons.lock : Icons.public),
+            value: _private,
+            onChanged: (v) => setState(() => _private = v),
+          ),
           const SizedBox(height: 12),
           SizedBox(
               width: double.infinity,

@@ -33,8 +33,17 @@ class BuildTracker extends StateNotifier<BuildState> {
     state = BuildState(phase: BuildPhase.dispatching, repo: repo.fullName);
     final since = DateTime.now().toUtc().subtract(const Duration(seconds: 20));
     final notif = _ref.read(notificationProvider);
+    final opts = _ref.read(buildOptionsProvider);
+    final gh = _ref.read(githubProvider);
     try {
-      await _ref.read(githubProvider).dispatchBuild(repo);
+      var sign = false;
+      if (opts.release && opts.sign) {
+        final sig = await _ref.read(signatureStoreProvider).load();
+        if (sig == null) throw GithubException('Aucune signature enregistrée (Paramètres → Ma signature).');
+        await gh.syncSigningSecrets(repo, sig);
+        sign = true;
+      }
+      await gh.dispatchBuild(repo, release: opts.release, sign: sign);
     } on GithubException catch (e) {
       state = BuildState(phase: BuildPhase.failed, error: e.message, repo: repo.fullName);
       await notif.show(NotifChannel.build, _notifId, 'Build impossible', e.message);
@@ -107,3 +116,13 @@ class BuildTracker extends StateNotifier<BuildState> {
 
 final buildTrackerProvider =
     StateNotifierProvider<BuildTracker, BuildState>((ref) => BuildTracker(ref));
+
+/// Options choisies avant de lancer un build.
+class BuildOptions {
+  const BuildOptions({this.release = true, this.sign = false});
+  final bool release, sign;
+  BuildOptions copyWith({bool? release, bool? sign}) =>
+      BuildOptions(release: release ?? this.release, sign: sign ?? this.sign);
+}
+
+final buildOptionsProvider = StateProvider<BuildOptions>((_) => const BuildOptions());
