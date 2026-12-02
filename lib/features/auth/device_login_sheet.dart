@@ -83,9 +83,11 @@ class _DeviceSheetState extends ConsumerState<_DeviceSheet> {
         else ...[
           const Text('1. Ouvrez GitHub', textAlign: TextAlign.center),
           const SizedBox(height: 8),
-          ForgeButton(label: 'Ouvrir GitHub', icon: Icons.open_in_new, onPressed: () => openUrl(context, c.uri)),
+          ForgeButton(label: 'Ouvrir GitHub', icon: Icons.open_in_new, onPressed: () => openUrl(context, '${c.uri}?user_code=${Uri.encodeComponent(c.userCode)}')),
           const SizedBox(height: 16),
-          const Text('2. Entrez ce code (déjà copié)'),
+          const Text('2. Entrez ce code sur GitHub'),
+          const Text('(si le collage ne remplit qu\'une case, tapez-le : 8 caractères)',
+              style: TextStyle(fontSize: 12), textAlign: TextAlign.center),
           const SizedBox(height: 8),
           SelectableText(c.userCode,
               style: t.headlineMedium?.copyWith(letterSpacing: 4, color: AppColors.accent)),
