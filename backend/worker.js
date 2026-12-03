@@ -7,7 +7,11 @@ const PLANS = {
   promax: { pub: 100, priv: 5, price: 25 }, // prix Pro Max : à confirmer (PRICE_PROMAX)
 };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
-const price = (env, p) => Number(p === 'pro' ? env.PRICE_PRO ?? PLANS.pro.price : env.PRICE_PROMAX ?? PLANS.promax.price);
+const PRICES = {
+  USD: { pro: 10, promax: 25 },
+  CDF: { pro: 200, promax: 500 }, // prix en francs congolais
+};
+const price = (env, p, cur) => Number(env[`PRICE_${p.toUpperCase()}_${cur}`] ?? PRICES[cur][p]);
 const base = (env) => env.AFFRISEND_BASE || 'https://affrisend.com/api/merchant';
 const kget = async (env, k) => JSON.parse((await env.FF.get(k)) || 'null');
 const kput = (env, k, v, ttl) => env.FF.put(k, JSON.stringify(v), ttl ? { expirationTtl: ttl } : undefined);
@@ -66,6 +70,7 @@ export default {
         const tx = await kget(env, `tx:${ev.data.transaction_id}`);
         if (!tx) return json({ ok: true });                 // inconnue : on ignore
         if (tx.done) return json({ ok: true });             // idempotent
+        if (ev.data.currency && tx.currency && ev.data.currency !== tx.currency) return json({ ok: true });
         if (Number(ev.data.amount) < tx.amount) return json({ ok: true }); // montant insuffisant
         const cur = await kget(env, `sub:${tx.uid}`);
         const start = cur && cur.exp > Date.now() / 1000 && cur.plan === tx.plan ? cur.exp : Date.now() / 1000;
@@ -80,18 +85,19 @@ export default {
       if (url.pathname === '/v1/me') return json(await summary(env, u.id));
 
       if (url.pathname === '/v1/checkout' && req.method === 'POST') {
-        const { plan } = await req.json();
+        const { plan, currency } = await req.json();
+        const cur = ['USD', 'CDF'].includes(currency) ? currency : 'USD';
         if (!['pro', 'promax'].includes(plan)) return json({ error: 'bad_plan' }, 400);
-        const amount = price(env, plan);
+        const amount = price(env, plan, cur);
         const txid = `FF-${u.id}-${plan}-${Date.now()}`;
         const r = await fetch(`${base(env)}/make-payment`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${await affriToken(env)}` },
-          body: JSON.stringify({ amount, currency: env.CURRENCY || 'USD', transaction_id: txid, description: `FlutterForge ${plan} (1 mois)`, ipn_url: `${url.origin}/v1/webhook/affrisend` }),
+          body: JSON.stringify({ amount, currency: cur, transaction_id: txid, description: `FlutterForge ${plan} (1 mois)`, ipn_url: `${url.origin}/v1/webhook/affrisend` }),
         });
         const j = await r.json();
         if (j.status !== 'success') return json({ error: 'payment_init', code: j.code }, 502);
-        await kput(env, `tx:${txid}`, { uid: u.id, plan, amount, done: false }, 7 * DAY);
+        await kput(env, `tx:${txid}`, { uid: u.id, plan, amount, currency: cur, done: false }, 7 * DAY);
         return json({ payment_url: j.payment_url, transaction_id: txid });
       }
 

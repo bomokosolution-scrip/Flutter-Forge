@@ -7,7 +7,9 @@ binding = "FF"
 id = "REMPLACER_PAR_ID_KV"   # npx wrangler kv namespace create FF
 
 [vars]
-CURRENCY = "USD"                                   # mettre "CDF" si USD non supporté
-PRICE_PRO = "10"
-PRICE_PROMAX = "25"
-AFFRISEND_BASE = "https://affrisend.com/api/merchant/sandbox"  # passer en prod: https://affrisend.com/api/merchant
+# Prix par devise (modifiables). Défauts: USD 10/25, CDF 200/500
+PRICE_PRO_USD = "10"
+PRICE_PROMAX_USD = "25"
+PRICE_PRO_CDF = "200"
+PRICE_PROMAX_CDF = "500"
+AFFRISEND_BASE = "https://affrisend.com/api/merchant"  # PRODUCTION (live)

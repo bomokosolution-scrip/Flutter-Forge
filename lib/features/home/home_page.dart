@@ -49,7 +49,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         final q = sub.quota;
         if (_private ? sub.usedPriv >= q.priv : sub.usedPub >= q.pub) {
           if (mounted) {
-            _snack(_private ? 'Les projets privés sont réservés aux plans Pro.' : 'Limite de projets publics atteinte.');
+            _snack(_private ? 'Les projets privés sont réservés aux plans Pro.' : 'Limite du plan gratuit atteinte : 2 projets maximum. Passez à Pro pour en créer davantage.');
             context.push('/premium');
           }
           return;

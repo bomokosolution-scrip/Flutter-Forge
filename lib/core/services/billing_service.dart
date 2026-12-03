@@ -53,8 +53,8 @@ class BillingService {
   }
 
   /// Renvoie l'URL de paiement Affrisend.
-  Future<String> checkout(Plan plan) async {
-    final r = await _dio.post<dynamic>('/v1/checkout', data: {'plan': plan.name}, options: await _auth());
+  Future<String> checkout(Plan plan, {String currency = 'USD'}) async {
+    final r = await _dio.post<dynamic>('/v1/checkout', data: {'plan': plan.name, 'currency': currency}, options: await _auth());
     if (r.statusCode != 200) throw QuotaException('Impossible de lancer le paiement. Réessayez.');
     return (r.data as Map<String, dynamic>)['payment_url'] as String;
   }
@@ -67,9 +67,12 @@ class BillingService {
     if (r.statusCode == 200) return;
     if (r.statusCode == 402) {
       final d = r.data as Map<String, dynamic>;
+      final free = d['plan'] == 'free';
       throw QuotaException(d['private'] == true
-          ? 'Limite de projets privés atteinte (${d['limit']}). Passez à un plan supérieur.'
-          : 'Limite de projets publics atteinte (${d['limit']}). Passez à un plan supérieur.');
+          ? 'Les projets privés ne sont pas inclus dans votre plan. Passez à Pro pour en créer.'
+          : free
+              ? 'Limite du plan gratuit atteinte : vous ne pouvez créer que ${d['limit']} projets. Passez à Pro pour en ajouter.'
+              : 'Limite de projets publics atteinte (${d['limit']}). Passez à un plan supérieur.');
     }
     throw QuotaException('Vérification de l\'abonnement impossible. Vérifiez votre connexion.');
   }

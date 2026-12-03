@@ -8,18 +8,19 @@ import '../../shared/widgets/animated_card.dart';
 import '../../shared/widgets/forge_button.dart';
 
 class _Info {
-  const _Info(this.plan, this.name, this.price, this.color, this.perks);
+  const _Info(this.plan, this.name, this.usd, this.cdf, this.color, this.perks);
   final Plan plan;
-  final String name, price;
+  final String name, usd, cdf;
+  String price(String c) => c == 'CDF' ? cdf : usd;
   final Color color;
   final List<String> perks;
 }
 
 const _plans = [
-  _Info(Plan.free, 'Gratuit', '0 \$', Colors.blueGrey, ['2 projets publics', 'Builds APK illimités']),
-  _Info(Plan.pro, 'Pro', '10 \$ / mois', Color(0xFF0D47A1),
+  _Info(Plan.free, 'Gratuit', '0 \$', '0 FC', Colors.blueGrey, ['2 projets publics', 'Builds APK illimités']),
+  _Info(Plan.pro, 'Pro', '10 \$ / mois', '200 FC / mois', Color(0xFF0D47A1),
       ['20 projets publics', '1 projet privé', 'Toutes les fonctionnalités']),
-  _Info(Plan.promax, 'Pro Max', '25 \$ / mois', Color(0xFF6A1B9A),
+  _Info(Plan.promax, 'Pro Max', '25 \$ / mois', '500 FC / mois', Color(0xFF6A1B9A),
       ['100 projets publics', '5 projets privés', 'Toutes les fonctionnalités']),
 ];
 
@@ -34,6 +35,7 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
   Timer? _poll;
   int _polls = 0;
   Plan? _waiting;
+  String _cur = 'USD';
 
   @override
   void initState() {
@@ -76,9 +78,9 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
   Future<void> _buy(Plan plan) async {
     setState(() => _busy = plan);
     try {
-      final url = await ref.read(billingProvider).checkout(plan);
+      final url = await ref.read(billingProvider).checkout(plan, currency: _cur);
       _waiting = plan;
-      if (mounted) await openUrl(context, url);
+      if (mounted) await openUrl(context, url, inApp: true);
       _startPolling();
     } on QuotaException catch (e) {
       if (mounted) _snack(e.message);
@@ -104,6 +106,20 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
             Text('Votre plan : ${_plans.firstWhere((p) => p.plan == cur.plan).name}', style: t.titleLarge),
             if (cur.isPaid) Text('Expire dans ${cur.daysLeft} jour(s)', style: t.bodySmall),
             const SizedBox(height: 12),
+            if (!cur.isPaid)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(0.15), borderRadius: BorderRadius.circular(10)),
+                child: const Row(children: [
+                  Icon(Icons.info_outline, color: Colors.orange),
+                  SizedBox(width: 8),
+                  Expanded(
+                      child: Text(
+                          'Plan gratuit : limité à 2 projets. Passez à Pro pour créer plus de projets.')),
+                ]),
+              ),
             _bar('Projets publics', cur.usedPub, cur.quota.pub),
             const SizedBox(height: 8),
             _bar('Projets privés', cur.usedPriv, cur.quota.priv),
@@ -116,6 +132,16 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
               ]),
             ],
           ])),
+          Center(
+              child: SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'USD', label: Text('USD (\$)')),
+              ButtonSegment(value: 'CDF', label: Text('CDF (FC)')),
+            ],
+            selected: {_cur},
+            onSelectionChanged: (s) => setState(() => _cur = s.first),
+          )),
+          const SizedBox(height: 8),
           for (final p in _plans.skip(1))
             AnimatedCard(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -124,7 +150,7 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
                 const SizedBox(width: 8),
                 Text(p.name, style: t.titleLarge?.copyWith(color: p.color)),
                 const Spacer(),
-                Text(p.price, style: t.titleMedium),
+                Text(p.price(_cur), style: t.titleMedium),
               ]),
               const SizedBox(height: 10),
               for (final k in p.perks)
