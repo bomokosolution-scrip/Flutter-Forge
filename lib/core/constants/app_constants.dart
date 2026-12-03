@@ -20,6 +20,8 @@ class AppTexts {
       "Bonjour Bomoko Solution, j'utilise FlutterForge et j'aimerais échanger avec vous.";
   /// Client ID de l'OAuth App GitHub (Device Flow). Fourni au build : --dart-define=GH_CLIENT_ID=...
   static const githubClientId = String.fromEnvironment('GH_CLIENT_ID');
+  /// URL du Worker de facturation. Vide = abonnements désactivés. --dart-define=BILLING_URL=...
+  static const billingUrl = String.fromEnvironment('BILLING_URL');
   static const tokenUrl =
       'https://github.com/settings/tokens/new?scopes=repo,workflow&description=FlutterForge';
 }

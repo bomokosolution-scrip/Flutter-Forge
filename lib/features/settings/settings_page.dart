@@ -395,6 +395,17 @@ class SettingsPage extends ConsumerWidget {
             ),
         ]),
       ),
+      if (AppTexts.billingUrl.isNotEmpty)
+        AnimatedCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          onTap: () => context.push('/premium'),
+          child: const ListTile(
+            leading: Icon(Icons.workspace_premium, color: Color(0xFFFFB300)),
+            title: Text('Abonnement'),
+            subtitle: Text('Plans Pro et Pro Max'),
+            trailing: Icon(Icons.chevron_right),
+          ),
+        ),
       AnimatedCard(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         onTap: () => context.push('/about'),

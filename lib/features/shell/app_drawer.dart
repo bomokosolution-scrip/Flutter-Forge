@@ -38,6 +38,14 @@ class AppDrawer extends ConsumerWidget {
           ListTile(leading: const Icon(Icons.home_outlined), title: Text(t.get('home')), onTap: () => go('/home')),
           ListTile(leading: const Icon(Icons.folder_outlined), title: Text(t.get('projects')), onTap: () => go('/projects')),
           ListTile(leading: const Icon(Icons.settings_outlined), title: Text(t.get('settings')), onTap: () => go('/settings')),
+          if (AppTexts.billingUrl.isNotEmpty)
+            ListTile(
+                leading: const Icon(Icons.workspace_premium, color: Color(0xFFFFB300)),
+                title: const Text('Premium'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.push('/premium');
+                }),
           ListTile(
               leading: const Icon(Icons.info_outline),
               title: Text(t.get('about')),

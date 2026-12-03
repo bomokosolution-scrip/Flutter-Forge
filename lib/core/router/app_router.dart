@@ -2,6 +2,7 @@ import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/about/about_page.dart';
+import '../../features/billing/premium_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/import/import_page.dart';
 import '../../features/onboarding/onboarding_page.dart';
@@ -40,6 +41,7 @@ final appRouter = GoRouter(
     GoRoute(
         path: '/repo',
         pageBuilder: (c, s) => _page(s, ProjectDetailPage(repo: s.extra! as Repo))),
+    GoRoute(path: '/premium', pageBuilder: (c, s) => _page(s, const PremiumPage())),
     GoRoute(path: '/about', pageBuilder: (c, s) => _page(s, const AboutPage())),
   ],
 );

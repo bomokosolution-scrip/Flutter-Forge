@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/notif_channels.dart';
 import '../../core/providers.dart';
+import '../../core/services/billing_service.dart';
 import '../../core/services/github_service.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/launcher.dart';
@@ -43,12 +44,27 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
     setState(() => _creating = true);
     try {
+      if (BillingService.enabled) {
+        final sub = await ref.read(billingProvider).me();
+        final q = sub.quota;
+        if (_private ? sub.usedPriv >= q.priv : sub.usedPub >= q.pub) {
+          if (mounted) {
+            _snack(_private ? 'Les projets privés sont réservés aux plans Pro.' : 'Limite de projets publics atteinte.');
+            context.push('/premium');
+          }
+          return;
+        }
+      }
       final repo = await ref.read(githubProvider).createRepo(name, private: _private);
+      await ref.read(billingProvider).registerProject(repo.fullName, isPrivate: repo.isPrivate);
+      ref.invalidate(subscriptionProvider);
       await ref.read(activeRepoProvider.notifier).set(repo.fullName);
       ref.invalidate(reposProvider);
       _name.clear();
       await ref.read(notificationProvider).show(NotifChannel.sync, 2001, 'Dépôt créé', repo.fullName);
       if (mounted) _snack('Dépôt ${repo.fullName} créé ✅');
+    } on QuotaException catch (e) {
+      if (mounted) _snack(e.message);
     } on GithubException catch (e) {
       if (mounted) _snack(e.message);
     } finally {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/notif_channels.dart';
 import '../../core/providers.dart';
+import '../../core/services/billing_service.dart';
 import '../../core/services/github_service.dart';
 import '../../shared/models/repo.dart';
 import '../../shared/models/workflow_run.dart';
@@ -38,6 +39,7 @@ class BuildTracker extends StateNotifier<BuildState> {
     final opts = _ref.read(buildOptionsProvider);
     final gh = _ref.read(githubProvider);
     try {
+      await _ref.read(billingProvider).registerProject(repo.fullName, isPrivate: repo.isPrivate);
       var sign = false;
       if (opts.release && opts.sign) {
         final sig = await _ref.read(signatureStoreProvider).load();
@@ -46,6 +48,9 @@ class BuildTracker extends StateNotifier<BuildState> {
         sign = true;
       }
       await gh.dispatchBuild(repo, release: opts.release, sign: sign);
+    } on QuotaException catch (e) {
+      state = BuildState(phase: BuildPhase.failed, error: e.message, repo: repo.fullName);
+      return;
     } on GithubException catch (e) {
       state = BuildState(phase: BuildPhase.failed, error: e.message, repo: repo.fullName);
       await notif.show(NotifChannel.build, _notifId, 'Build impossible', e.message);

@@ -1,0 +1,13 @@
+name = "flutterforge-billing"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[[kv_namespaces]]
+binding = "FF"
+id = "REMPLACER_PAR_ID_KV"   # npx wrangler kv namespace create FF
+
+[vars]
+CURRENCY = "USD"                                   # mettre "CDF" si USD non supporté
+PRICE_PRO = "10"
+PRICE_PROMAX = "25"
+AFFRISEND_BASE = "https://affrisend.com/api/merchant/sandbox"  # passer en prod: https://affrisend.com/api/merchant

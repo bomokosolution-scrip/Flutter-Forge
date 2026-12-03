@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/models/repo.dart';
 import '../shared/models/workflow_run.dart';
+import 'services/billing_service.dart';
 import 'services/github_service.dart';
 import 'services/notification_service.dart';
 import 'services/signature_store.dart';
@@ -38,3 +39,6 @@ final signatureProvider = FutureProvider<Signature?>((ref) => ref.watch(signatur
 /// Minutes facturables estimées d'un run terminé (mis en cache : un run terminé ne change plus).
 final runBillableProvider = FutureProvider.family<int, ({String fullName, int runId})>((ref, a) async =>
     (await ref.watch(githubProvider).listJobs(a.fullName, a.runId)).billableMinutes);
+
+final billingProvider = Provider<BillingService>((ref) => BillingService(ref.watch(storageProvider)));
+final subscriptionProvider = FutureProvider<Subscription>((ref) => ref.watch(billingProvider).me());

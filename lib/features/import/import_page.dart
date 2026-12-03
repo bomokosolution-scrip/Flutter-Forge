@@ -9,6 +9,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/constants/notif_channels.dart';
 import '../../core/constants/workflow_template.dart';
 import '../../core/providers.dart';
+import '../../core/services/billing_service.dart';
 import '../../core/services/github_service.dart';
 import '../../core/utils/format.dart';
 import '../../shared/models/local_file.dart';
@@ -133,6 +134,8 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       _label = 'Préparation…';
     });
     try {
+      await ref.read(billingProvider).registerProject(repo.fullName, isPrivate: repo.isPrivate);
+      ref.invalidate(subscriptionProvider);
       final files = [..._files];
       if (_addWorkflow && !_hasWorkflow) {
         final tmp = await getTemporaryDirectory();
@@ -158,6 +161,11 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       if (mounted) setState(() {
         _uploaded = repo;
         _stage = _Stage.uploaded;
+      });
+    } on QuotaException catch (e) {
+      if (mounted) setState(() {
+        _error = e.message;
+        _stage = _Stage.failed;
       });
     } on GithubException catch (e) {
       await notif.show(NotifChannel.sync, 2003, 'Upload échoué', e.message);
