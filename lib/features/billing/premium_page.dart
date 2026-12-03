@@ -16,10 +16,10 @@ class _Info {
 }
 
 const _plans = [
-  _Info(Plan.free, 'Gratuit', '0 $', Colors.blueGrey, ['2 projets publics', 'Builds APK illimités']),
-  _Info(Plan.pro, 'Pro', '10 $ / mois', Color(0xFF0D47A1),
+  _Info(Plan.free, 'Gratuit', '0 \$', Colors.blueGrey, ['2 projets publics', 'Builds APK illimités']),
+  _Info(Plan.pro, 'Pro', '10 \$ / mois', Color(0xFF0D47A1),
       ['20 projets publics', '1 projet privé', 'Toutes les fonctionnalités']),
-  _Info(Plan.promax, 'Pro Max', '25 $ / mois', Color(0xFF6A1B9A),
+  _Info(Plan.promax, 'Pro Max', '25 \$ / mois', Color(0xFF6A1B9A),
       ['100 projets publics', '5 projets privés', 'Toutes les fonctionnalités']),
 ];
 
