@@ -3,6 +3,7 @@ import '../shared/models/repo.dart';
 import '../shared/models/workflow_run.dart';
 import 'services/ai_service.dart';
 import 'services/billing_service.dart';
+import 'services/chat_store.dart';
 import 'services/icon_service.dart';
 import 'services/github_service.dart';
 import 'services/notification_service.dart';
@@ -46,3 +47,4 @@ final billingProvider = Provider<BillingService>((ref) => BillingService(ref.wat
 final subscriptionProvider = FutureProvider<Subscription>((ref) => ref.watch(billingProvider).me());
 final aiProvider = Provider<AiService>((ref) => AiService(ref.watch(storageProvider)));
 final iconProvider = Provider<IconService>((_) => IconService());
+final chatStoreProvider = Provider<ChatStore>((_) => ChatStore());

@@ -131,10 +131,14 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           Text(_login == null ? 'Choisissez votre thème' : 'Bienvenue @$_login', style: t.headlineSmall),
           const SizedBox(height: 16),
           SegmentedButton<ThemeMode>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6))),
             segments: const [
-              ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode), label: Text('Clair')),
-              ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode), label: Text('Sombre')),
-              ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.phone_android), label: Text('Auto')),
+              ButtonSegment(value: ThemeMode.light, label: FittedBox(fit: BoxFit.scaleDown, child: Text('Clair'))),
+              ButtonSegment(value: ThemeMode.dark, label: FittedBox(fit: BoxFit.scaleDown, child: Text('Sombre'))),
+              ButtonSegment(value: ThemeMode.system, label: FittedBox(fit: BoxFit.scaleDown, child: Text('Auto'))),
             ],
             selected: {settings.themeMode},
             onSelectionChanged: (s) => ref.read(settingsProvider.notifier).setTheme(s.first),

@@ -175,6 +175,57 @@ class GithubService {
     }
   }
 
+  /// Arborescence du dépôt (fichiers uniquement).
+  Future<List<({String path, int size})>> listTree(Repo repo) => _guard(() async {
+        final r = await _dio.get<dynamic>('/repos/${repo.fullName}/git/trees/${repo.defaultBranch}',
+            queryParameters: {'recursive': 1});
+        return ((r.data as Map<String, dynamic>)['tree'] as List)
+            .cast<Map<String, dynamic>>()
+            .where((e) => e['type'] == 'blob')
+            .map((e) => (path: e['path'] as String, size: (e['size'] as int?) ?? 0))
+            .toList();
+      });
+
+  Future<String?> readFile(Repo repo, String path) async {
+    try {
+      final r = await _dio.get<String>('/repos/${repo.fullName}/contents/$path',
+          queryParameters: {'ref': repo.defaultBranch},
+          options: Options(responseType: ResponseType.plain, headers: {'Accept': 'application/vnd.github.raw+json'}));
+      return r.data;
+    } on DioException {
+      return null;
+    }
+  }
+
+  /// Extrait utile du journal du job en échec (erreurs + fin du journal).
+  Future<String> failureLog(String fullName, int runId) => _guard(() async {
+        final jobs = await _dio.get<dynamic>('/repos/$fullName/actions/runs/$runId/jobs');
+        final list = ((jobs.data as Map<String, dynamic>)['jobs'] as List).cast<Map<String, dynamic>>();
+        if (list.isEmpty) return '';
+        final bad = list.firstWhere((j) => j['conclusion'] == 'failure', orElse: () => list.first);
+        final r = await _dio.get<dynamic>('/repos/$fullName/actions/jobs/${bad['id']}/logs',
+            options: Options(followRedirects: false, validateStatus: (s) => s != null && s < 400));
+        String raw;
+        final loc = r.headers.value('location');
+        if (loc != null) {
+          raw = (await Dio().get<String>(loc, options: Options(responseType: ResponseType.plain))).data ?? '';
+        } else {
+          raw = r.data?.toString() ?? '';
+        }
+        final lines = raw
+            .split('\n')
+            .map((l) => l
+                .replaceAll(RegExp(r'\x1B\[[0-9;]*m'), '')
+                .replaceFirst(RegExp(r'^\d{4}-\d\d-\d\dT[\d:.]+Z '), '')
+                .trimRight())
+            .where((l) => l.isNotEmpty)
+            .toList();
+        final errs = lines.where((l) => l.contains('Error') || l.contains('error:') || l.contains('Exception')).toSet().take(60);
+        final tail = lines.length > 40 ? lines.sublist(lines.length - 40) : lines;
+        final out = 'ERREURS :\n${errs.join('\n')}\n\nFIN DU JOURNAL :\n${tail.join('\n')}';
+        return out.length > 8000 ? out.substring(0, 8000) : out;
+      });
+
   String _mode(String path) =>
       (path == 'gradlew' || path.endsWith('/gradlew') || path.endsWith('.sh')) ? '100755' : '100644';
 

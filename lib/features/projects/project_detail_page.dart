@@ -1,6 +1,8 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../ai/assistant_page.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/providers.dart';
 import '../../core/utils/format.dart';
@@ -111,7 +113,34 @@ class ProjectDetailPage extends ConsumerWidget {
                 }
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            Builder(builder: (_) {
+              final latest = runs.valueOrNull?.firstOrNull;
+              final failed = latest != null && latest.isDone && latest.conclusion == 'failure';
+              return AnimatedCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (failed) ...[
+                    Text('Le dernier build a échoué', style: t.titleSmall?.copyWith(color: AppColors.danger)),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                        width: double.infinity,
+                        child: ForgeButton(
+                            label: 'Corriger avec l\'IA',
+                            icon: Icons.auto_fix_high,
+                            onPressed: () => context.push('/assistant', extra: AssistantArgs(repo, fixRunId: latest!.id)))),
+                    const SizedBox(height: 8),
+                  ],
+                  SizedBox(
+                      width: double.infinity,
+                      child: ForgeButton(
+                          label: 'Assistant IA',
+                          icon: Icons.chat_bubble_outline,
+                          tonal: true,
+                          onPressed: () => context.push('/assistant', extra: AssistantArgs(repo)))),
+                ]),
+              );
+            }),
+            const SizedBox(height: 8),
             const BuildPanel(),
             Text('Derniers builds', style: t.titleMedium),
             const SizedBox(height: 12),
