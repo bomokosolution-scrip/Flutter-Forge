@@ -95,7 +95,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Créer avec l\'IA', style: t.titleMedium),
-              Text('Décrivez votre idée, Claude génère le projet.', style: t.bodySmall),
+              Text('Décrivez votre idée, l\'IA génère le projet.', style: t.bodySmall),
             ])),
             const Icon(Icons.chevron_right),
           ]),

@@ -48,10 +48,8 @@ class SettingsPage extends ConsumerWidget {
                       });
                       try {
                         final token = c.text.trim();
-                        await ref.read(githubProvider).verifyToken(token);
-                        await ref.read(storageProvider).saveToken(token);
-                        ref.invalidate(tokenProvider);
-                        ref.invalidate(reposProvider);
+                        final login = await ref.read(githubProvider).verifyToken(token);
+                        await ref.read(authProvider).signedIn(token, login);
                         if (ctx.mounted) Navigator.pop(ctx);
                       } on GithubException catch (e) {
                         set(() {
@@ -296,7 +294,19 @@ class SettingsPage extends ConsumerWidget {
     final masked = (token == null || token.isEmpty)
         ? 'Non défini'
         : '${token.substring(0, token.length < 4 ? token.length : 4)}••••••••••••';
+    final login = ref.watch(loginProvider).valueOrNull;
     return ListView(padding: const EdgeInsets.all(16), children: [
+      AnimatedCard(
+        child: Row(children: [
+          const Icon(Icons.account_circle_outlined, color: AppColors.accent, size: 32),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Compte GitHub', style: tt.titleSmall),
+            Text(login == null ? 'Non connecté' : '@$login', style: tt.bodyMedium, overflow: TextOverflow.ellipsis),
+          ])),
+        ]),
+      ),
       AnimatedCard(
         child: Row(children: [
           const Icon(Icons.vpn_key_outlined, color: AppColors.accent),
@@ -357,6 +367,29 @@ class SettingsPage extends ConsumerWidget {
               tonal: true,
               onPressed: () => showDeviceLogin(context)),
         ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: ForgeButton(
+            label: 'Se déconnecter',
+            icon: Icons.logout,
+            tonal: true,
+            onPressed: () async {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Se déconnecter ?'),
+                  content: const Text('Le token GitHub sera supprimé de cet appareil. Vos projets restent sur GitHub.'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+                    FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Se déconnecter')),
+                  ],
+                ),
+              );
+              if (ok != true) return;
+              await ref.read(authProvider).signOut();
+              if (context.mounted) context.go('/onboarding');
+            }),
+      ),
       AnimatedCard(
         child: Row(children: [
           const Icon(Icons.draw_outlined, color: AppColors.accent),

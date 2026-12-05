@@ -24,6 +24,9 @@ CustomTransitionPage<void> _page(GoRouterState s, Widget child) => CustomTransit
           FadeThroughTransition(animation: anim, secondaryAnimation: secondary, child: child),
     );
 
+/// Onglets du menu du bas : changement instantané (pas de fondu, donc pas de scintillement).
+NoTransitionPage<void> _tab(GoRouterState s, Widget child) => NoTransitionPage<void>(key: s.pageKey, child: child);
+
 final appRouter = GoRouter(
   initialLocation: '/',
   routes: [
@@ -32,9 +35,9 @@ final appRouter = GoRouter(
     ShellRoute(
       builder: (c, s, child) => ShellPage(location: s.uri.path, child: child),
       routes: [
-        GoRoute(path: '/home', pageBuilder: (c, s) => _page(s, const HomePage())),
-        GoRoute(path: '/projects', pageBuilder: (c, s) => _page(s, const ProjectsPage())),
-        GoRoute(path: '/settings', pageBuilder: (c, s) => _page(s, const SettingsPage())),
+        GoRoute(path: '/home', pageBuilder: (c, s) => _tab(s, const HomePage())),
+        GoRoute(path: '/projects', pageBuilder: (c, s) => _tab(s, const ProjectsPage())),
+        GoRoute(path: '/settings', pageBuilder: (c, s) => _tab(s, const SettingsPage())),
       ],
     ),
     GoRoute(

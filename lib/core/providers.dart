@@ -27,6 +27,11 @@ class ActiveRepoController extends StateNotifier<String?> {
     });
   }
   final StorageService _s;
+  Future<void> clear() async {
+    state = null;
+    await _s.delete('active_repo');
+  }
+
   Future<void> set(String fullName) async {
     state = fullName;
     await _s.write('active_repo', fullName);
@@ -48,3 +53,51 @@ final subscriptionProvider = FutureProvider<Subscription>((ref) => ref.watch(bil
 final aiProvider = Provider<AiService>((ref) => AiService(ref.watch(storageProvider)));
 final iconProvider = Provider<IconService>((_) => IconService());
 final chatStoreProvider = Provider<ChatStore>((_) => ChatStore());
+
+/// Login GitHub du compte connecté (mémorisé ; récupéré une fois si absent).
+final loginProvider = FutureProvider<String?>((ref) async {
+  final st = ref.watch(storageProvider);
+  final saved = await st.read('gh_login');
+  if (saved != null && saved.isNotEmpty) return saved;
+  final t = await st.readToken();
+  if (t == null || t.isEmpty) return null;
+  try {
+    final l = await ref.read(githubProvider).verifyToken(t);
+    await st.write('gh_login', l);
+    return l;
+  } catch (_) {
+    return null;
+  }
+});
+
+/// Changement de compte : met à jour le stockage ET tout l'état affiché, immédiatement.
+class AuthActions {
+  AuthActions(this._ref);
+  final Ref _ref;
+
+  void _refreshAll() {
+    _ref.invalidate(tokenProvider);
+    _ref.invalidate(loginProvider);
+    _ref.invalidate(reposProvider);
+    _ref.invalidate(runsProvider);
+    _ref.invalidate(subscriptionProvider);
+  }
+
+  Future<void> signedIn(String token, String login) async {
+    final st = _ref.read(storageProvider);
+    await st.saveToken(token);
+    await st.write('gh_login', login);
+    await _ref.read(activeRepoProvider.notifier).clear();
+    _refreshAll();
+  }
+
+  Future<void> signOut() async {
+    final st = _ref.read(storageProvider);
+    await st.delete('gh_token');
+    await st.delete('gh_login');
+    await _ref.read(activeRepoProvider.notifier).clear();
+    _refreshAll();
+  }
+}
+
+final authProvider = Provider<AuthActions>((ref) => AuthActions(ref));

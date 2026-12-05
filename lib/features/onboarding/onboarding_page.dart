@@ -45,8 +45,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     });
     try {
       final login = await ref.read(githubProvider).verifyToken(t);
-      await ref.read(storageProvider).saveToken(t);
-      ref.invalidate(tokenProvider);
+      await ref.read(authProvider).signedIn(t, login);
       // Permission notifications demandée ici, au bon moment (Android 13+ / iOS).
       await ref.read(notificationProvider).requestPermission();
       if (!mounted) return;

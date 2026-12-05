@@ -35,7 +35,7 @@ class _AiPageState extends ConsumerState<AiPage> {
     setState(() {
       _busy = true;
       _error = null;
-      _status = 'Claude réfléchit à votre projet…';
+      _status = 'L\'IA réfléchit à votre projet…';
     });
     try {
       final zip = await ref.read(aiProvider).generateZip(_name.text, idea, (s, n) {
@@ -89,7 +89,7 @@ class _AiPageState extends ConsumerState<AiPage> {
               width: double.infinity,
               child: ForgeButton(label: 'Générer le projet', icon: Icons.bolt, loading: _busy, onPressed: _busy ? null : _generate)),
         ])),
-        Text('Claude génère le code, puis vous pouvez l\'envoyer sur GitHub et construire l\'APK, le tout dans l\'application. La génération prend 1 à 3 minutes.',
+        Text('L\'IA génère le code, puis vous pouvez l\'envoyer sur GitHub et construire l\'APK, le tout dans l\'application. La génération prend 1 à 3 minutes.',
             style: t.bodySmall),
       ]),
     );

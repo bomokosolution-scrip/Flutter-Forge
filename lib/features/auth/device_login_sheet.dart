@@ -53,9 +53,7 @@ class _DeviceSheetState extends ConsumerState<_DeviceSheet> {
       await Clipboard.setData(ClipboardData(text: c.userCode));
       final token = await svc.waitForToken(c, cancelled: () => _cancelled);
       final login = await ref.read(githubProvider).verifyToken(token);
-      await ref.read(storageProvider).saveToken(token);
-      ref.invalidate(tokenProvider);
-      ref.invalidate(reposProvider);
+      await ref.read(authProvider).signedIn(token, login);
       if (mounted) Navigator.pop(context, login);
     } on GithubException catch (e) {
       if (mounted && !_cancelled) setState(() => _error = e.message);

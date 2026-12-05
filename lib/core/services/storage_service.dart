@@ -24,6 +24,12 @@ class StorageService {
     } catch (_) {}
   }
 
+  Future<void> delete(String key) async {
+    try {
+      await _s.delete(key: key);
+    } catch (_) {}
+  }
+
   Future<String?> readToken() => read('gh_token');
   Future<void> saveToken(String t) => write('gh_token', t);
 }
