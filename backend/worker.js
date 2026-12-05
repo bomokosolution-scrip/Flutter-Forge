@@ -5,13 +5,28 @@ const PLANS = {
   free:   { pub: 2,   priv: 0, price: 0 },
   pro:    { pub: 20,  priv: 1, price: 10 },
   promax: { pub: 100, priv: 5, price: 25 }, // prix Pro Max : à confirmer (PRICE_PROMAX)
+  superpro: { pub: 999999, priv: 999999, price: 50 }, // illimité
 };
+const AI_LIMITS = { free: 3, pro: 10, promax: 30, superpro: 100 }; // générations IA / jour
+const CDF_DEFAULT = { pro: 28000, promax: 70000, superpro: 140000 }; // À CONFIRMER (PRICE_<PLAN>_CDF)
+const USD_DEFAULT = { pro: 10, promax: 25, superpro: 50 };
+const KEYS = { pro: 'PRO', promax: 'PROMAX', superpro: 'SUPERPRO' };
+const prices = (env) => {
+  const out = { USD: {}, CDF: {} };
+  for (const p of Object.keys(KEYS)) {
+    out.USD[p] = Number(env[`PRICE_${KEYS[p]}`] ?? USD_DEFAULT[p]);
+    out.CDF[p] = Number(env[`PRICE_${KEYS[p]}_CDF`] ?? CDF_DEFAULT[p]);
+  }
+  return out;
+};
+const SYSTEM = `Tu es le générateur de projets de FlutterForge. Produis un projet Flutter COMPLET et compilable (Dart 3, Material 3) pour l'idée de l'utilisateur, interface en français sauf demande contraire.
+Règles strictes :
+- Réponds UNIQUEMENT avec des blocs fichiers : une ligne "=== FILE: chemin/relatif ===" puis le contenu du fichier. Aucun texte hors fichiers, aucune clôture markdown.
+- Inclure : pubspec.yaml (name en snake_case, sdk ">=3.4.0 <4.0.0", flutter_lints en dev), analysis_options.yaml, lib/main.dart et les fichiers lib/ nécessaires, README.md.
+- NE PAS inclure android/, ios/ ni de workflow (ajoutés automatiquement).
+- Code autonome, sans clé API ni service externe. Packages pub.dev populaires et stables uniquement (ex. shared_preferences, intl). Max 12 fichiers.
+- Le code doit compiler avec "flutter build apk" sans erreur ni API dépréciée supprimée.`;
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
-const PRICES = {
-  USD: { pro: 10, promax: 25 },
-  CDF: { pro: 200, promax: 500 }, // prix en francs congolais
-};
-const price = (env, p, cur) => Number(env[`PRICE_${p.toUpperCase()}_${cur}`] ?? PRICES[cur][p]);
 const base = (env) => env.AFFRISEND_BASE || 'https://affrisend.com/api/merchant';
 const kget = async (env, k) => JSON.parse((await env.FF.get(k)) || 'null');
 const kput = (env, k, v, ttl) => env.FF.put(k, JSON.stringify(v), ttl ? { expirationTtl: ttl } : undefined);
@@ -55,7 +70,7 @@ async function verify(raw, header, secret) {
 async function summary(env, uid) {
   const e = await entitlement(env, uid);
   const projs = (await kget(env, `proj:${uid}`)) || [];
-  return { ...e, usage: { pub: projs.filter((p) => !p.priv).length, priv: projs.filter((p) => p.priv).length } };
+  return { ...e, prices: prices(env), usage: { pub: projs.filter((p) => !p.priv).length, priv: projs.filter((p) => p.priv).length } };
 }
 
 export default {
@@ -70,8 +85,7 @@ export default {
         const tx = await kget(env, `tx:${ev.data.transaction_id}`);
         if (!tx) return json({ ok: true });                 // inconnue : on ignore
         if (tx.done) return json({ ok: true });             // idempotent
-        if (ev.data.currency && tx.currency && ev.data.currency !== tx.currency) return json({ ok: true });
-        if (Number(ev.data.amount) < tx.amount) return json({ ok: true }); // montant insuffisant
+        if (Number(ev.data.amount) < tx.amount || (ev.data.currency && ev.data.currency !== tx.currency)) return json({ ok: true }); // montant/devise incorrects
         const cur = await kget(env, `sub:${tx.uid}`);
         const start = cur && cur.exp > Date.now() / 1000 && cur.plan === tx.plan ? cur.exp : Date.now() / 1000;
         await kput(env, `sub:${tx.uid}`, { plan: tx.plan, exp: Math.floor(start + 30 * DAY) });
@@ -86,9 +100,9 @@ export default {
 
       if (url.pathname === '/v1/checkout' && req.method === 'POST') {
         const { plan, currency } = await req.json();
-        const cur = ['USD', 'CDF'].includes(currency) ? currency : 'USD';
-        if (!['pro', 'promax'].includes(plan)) return json({ error: 'bad_plan' }, 400);
-        const amount = price(env, plan, cur);
+        if (!['pro', 'promax', 'superpro'].includes(plan)) return json({ error: 'bad_plan' }, 400);
+        const cur = currency === 'CDF' ? 'CDF' : 'USD';
+        const amount = prices(env)[cur][plan];
         const txid = `FF-${u.id}-${plan}-${Date.now()}`;
         const r = await fetch(`${base(env)}/make-payment`, {
           method: 'POST',
@@ -108,13 +122,66 @@ export default {
         const e = await entitlement(env, u.id);
         const list = (await kget(env, `proj:${u.id}`)) || [];
         let p = list.find((x) => x.repo === repo);
-        if (!p) { p = { repo, priv: !!priv, at: Date.now() }; list.push(p); await kput(env, `proj:${u.id}`, list); }
-        // Seuls les N plus anciens projets de chaque type sont autorisés (anti-abus après expiration).
-        const same = list.filter((x) => x.priv === p.priv).sort((a, b) => a.at - b.at);
-        const limit = p.priv ? e.limits.priv : e.limits.pub;
-        if (same.findIndex((x) => x.repo === repo) >= limit)
-          return json({ error: 'quota', private: p.priv, limit, plan: e.plan }, 402);
+        const isPriv = p ? p.priv : !!priv;
+        const limit = isPriv ? e.limits.priv : e.limits.pub;
+        const same = list.filter((x) => x.priv === isPriv).sort((a, b) => a.at - b.at);
+        if (!p) {
+          if (same.length >= limit) return json({ error: 'quota', private: isPriv, limit, plan: e.plan }, 402);
+          list.push({ repo, priv: isPriv, at: Date.now() });
+          await kput(env, `proj:${u.id}`, list);
+        } else if (same.findIndex((x) => x.repo === repo) >= limit) {
+          return json({ error: 'quota', private: isPriv, limit, plan: e.plan }, 402);
+        }
         return json({ ok: true });
+      }
+      if (url.pathname === '/v1/ai/generate' && req.method === 'POST') {
+        const { idea, name } = await req.json();
+        if (!idea || String(idea).length > 3000) return json({ error: 'bad_idea' }, 400);
+        const e = await entitlement(env, u.id);
+        const lim = AI_LIMITS[e.plan];
+        const key = `ai:${u.id}:${new Date().toISOString().slice(0, 10)}`;
+        const n = Number((await env.FF.get(key)) || 0);
+        if (n >= lim) return json({ error: 'ai_quota', limit: lim, plan: e.plan }, 402);
+        await env.FF.put(key, String(n + 1), { expirationTtl: 172800 });
+        // Gratuit → Gemini (quota gratuit Google) ; plans payants → Claude (repli sur Gemini sans clé Claude).
+        const useClaude = e.plan !== 'free' && !!env.ANTHROPIC_API_KEY;
+        const userMsg = `Nom de l'application : ${String(name || '').slice(0, 60)}\nIdée : ${idea}`;
+        const r = useClaude
+          ? await fetch('https://api.anthropic.com/v1/messages', {
+              method: 'POST',
+              headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+              body: JSON.stringify({ model: env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: 24000, stream: true, system: SYSTEM,
+                messages: [{ role: 'user', content: userMsg }] }),
+            })
+          : await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || 'gemini-2.5-flash'}:streamGenerateContent?alt=sse`, {
+              method: 'POST',
+              headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
+              body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] },
+                contents: [{ role: 'user', parts: [{ text: userMsg }] }], generationConfig: { maxOutputTokens: 24000 } }),
+            });
+        if (!r.ok || !r.body) return json({ error: 'ai_upstream' }, 502);
+        const { readable, writable } = new TransformStream();
+        const w = writable.getWriter(); const enc = new TextEncoder();
+        (async () => {
+          const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
+          try {
+            for (;;) {
+              const { done, value } = await rd.read(); if (done) break;
+              buf += dec.decode(value, { stream: true });
+              let i; while ((i = buf.indexOf('\n')) >= 0) {
+                const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+                if (!line.startsWith('data:')) continue;
+                try {
+                  const d = JSON.parse(line.slice(5));
+                  const txt = useClaude ? (d.type === 'content_block_delta' ? d.delta?.text : '') : (d.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('');
+                  if (txt) await w.write(enc.encode(txt));
+                } catch {}
+              }
+            }
+          } catch { await w.write(enc.encode('\n=== ERROR ===')); }
+          await w.close();
+        })();
+        return new Response(readable, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
       }
       return json({ error: 'not_found' }, 404);
     } catch (e) { return json({ error: 'server', detail: String(e.message || e) }, 500); }

@@ -29,6 +29,9 @@ jobs:
       - name: Generer android/ si absent
         run: |
           if [ ! -d android ]; then flutter create --platforms=android .; fi
+      - name: Appliquer l'icone FlutterForge
+        run: |
+          if [ -d .forge/icon/res ]; then cp -r .forge/icon/res/. android/app/src/main/res/; fi
       - run: flutter pub get
       - name: Preparer la signature
         if: inputs.build_mode == 'release' && inputs.sign == 'true'

@@ -8,20 +8,16 @@ import '../../shared/widgets/animated_card.dart';
 import '../../shared/widgets/forge_button.dart';
 
 class _Info {
-  const _Info(this.plan, this.name, this.usd, this.cdf, this.color, this.perks);
+  const _Info(this.plan, this.color, this.perks);
   final Plan plan;
-  final String name, usd, cdf;
-  String price(String c) => c == 'CDF' ? cdf : usd;
   final Color color;
   final List<String> perks;
 }
 
 const _plans = [
-  _Info(Plan.free, 'Gratuit', '0 \$', '0 FC', Colors.blueGrey, ['2 projets publics', 'Builds APK illimités']),
-  _Info(Plan.pro, 'Pro', '10 \$ / mois', '200 FC / mois', Color(0xFF0D47A1),
-      ['20 projets publics', '1 projet privé', 'Toutes les fonctionnalités']),
-  _Info(Plan.promax, 'Pro Max', '25 \$ / mois', '500 FC / mois', Color(0xFF6A1B9A),
-      ['100 projets publics', '5 projets privés', 'Toutes les fonctionnalités']),
+  _Info(Plan.pro, Color(0xFF0D47A1), ['20 projets publics', '1 projet privé', '10 générations IA / jour']),
+  _Info(Plan.promax, Color(0xFF6A1B9A), ['100 projets publics', '5 projets privés', '30 générations IA / jour']),
+  _Info(Plan.superpro, Color(0xFFE65100), ['Projets publics illimités', 'Projets privés illimités', '100 générations IA / jour']),
 ];
 
 class PremiumPage extends ConsumerStatefulWidget {
@@ -78,9 +74,9 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
   Future<void> _buy(Plan plan) async {
     setState(() => _busy = plan);
     try {
-      final url = await ref.read(billingProvider).checkout(plan, currency: _cur);
+      final url = await ref.read(billingProvider).checkout(plan, _cur);
       _waiting = plan;
-      if (mounted) await openUrl(context, url, inApp: true);
+      if (mounted) await openUrl(context, url);
       _startPolling();
     } on QuotaException catch (e) {
       if (mounted) _snack(e.message);
@@ -103,23 +99,9 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
             const AnimatedCard(child: Text('Impossible de charger votre abonnement. Tirez pour réessayer.')),
           AnimatedCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Votre plan : ${_plans.firstWhere((p) => p.plan == cur.plan).name}', style: t.titleLarge),
+            Text('Votre plan : ${cur.label}', style: t.titleLarge),
             if (cur.isPaid) Text('Expire dans ${cur.daysLeft} jour(s)', style: t.bodySmall),
             const SizedBox(height: 12),
-            if (!cur.isPaid)
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                    color: Colors.orange.withOpacity(0.15), borderRadius: BorderRadius.circular(10)),
-                child: const Row(children: [
-                  Icon(Icons.info_outline, color: Colors.orange),
-                  SizedBox(width: 8),
-                  Expanded(
-                      child: Text(
-                          'Plan gratuit : limité à 2 projets. Passez à Pro pour créer plus de projets.')),
-                ]),
-              ),
             _bar('Projets publics', cur.usedPub, cur.quota.pub),
             const SizedBox(height: 8),
             _bar('Projets privés', cur.usedPriv, cur.quota.priv),
@@ -134,23 +116,24 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
           ])),
           Center(
               child: SegmentedButton<String>(
+            showSelectedIcon: false,
             segments: const [
-              ButtonSegment(value: 'USD', label: Text('USD (\$)')),
-              ButtonSegment(value: 'CDF', label: Text('CDF (FC)')),
+              ButtonSegment(value: 'USD', label: Text('USD \$')),
+              ButtonSegment(value: 'CDF', label: Text('CDF')),
             ],
             selected: {_cur},
-            onSelectionChanged: (s) => setState(() => _cur = s.first),
+            onSelectionChanged: (v) => setState(() => _cur = v.first),
           )),
-          const SizedBox(height: 8),
-          for (final p in _plans.skip(1))
+          const SizedBox(height: 12),
+          for (final p in _plans)
             AnimatedCard(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Icon(Icons.workspace_premium, color: p.color),
                 const SizedBox(width: 8),
-                Text(p.name, style: t.titleLarge?.copyWith(color: p.color)),
+                Text(planNames[p.plan]!, style: t.titleLarge?.copyWith(color: p.color)),
                 const Spacer(),
-                Text(p.price(_cur), style: t.titleMedium),
+                Text(_price(cur, p.plan), style: t.titleMedium),
               ]),
               const SizedBox(height: 10),
               for (final k in p.perks)
@@ -165,7 +148,7 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
               SizedBox(
                 width: double.infinity,
                 child: ForgeButton(
-                  label: cur.plan == p.plan ? 'Renouveler (+30 jours)' : 'Choisir ${p.name}',
+                  label: cur.plan == p.plan ? 'Renouveler (+30 jours)' : 'Choisir ${planNames[p.plan]}',
                   icon: Icons.lock_open,
                   loading: _busy == p.plan,
                   onPressed: _busy == null ? () => _buy(p.plan) : null,
@@ -180,12 +163,22 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
     );
   }
 
-  Widget _bar(String label, int used, int max) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('$label : $used / $max'),
+  String _price(Subscription s, Plan p) {
+    final v = s.prices[_cur]?[p.name];
+    if (v == null) return '—';
+    final n = v.toInt().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ');
+    return _cur == 'USD' ? '$n \$ / mois' : '$n CDF / mois';
+  }
+
+  Widget _bar(String label, int used, int max) {
+    final shown = used > max ? max : used; // jamais « 3/2 » : on affiche 2/2
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$label : $shown / ${limitText(max)}'),
         const SizedBox(height: 4),
         LinearProgressIndicator(
-            value: max == 0 ? 0 : (used / max).clamp(0, 1).toDouble(),
+            value: max == 0 ? (used > 0 ? 1 : 0) : (max >= 100000 ? 0.02 : (shown / max).toDouble()),
             minHeight: 8,
             borderRadius: BorderRadius.circular(8)),
       ]);
+  }
 }

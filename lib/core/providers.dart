@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/models/repo.dart';
 import '../shared/models/workflow_run.dart';
+import 'services/ai_service.dart';
 import 'services/billing_service.dart';
+import 'services/icon_service.dart';
 import 'services/github_service.dart';
 import 'services/notification_service.dart';
 import 'services/signature_store.dart';
@@ -42,3 +44,5 @@ final runBillableProvider = FutureProvider.family<int, ({String fullName, int ru
 
 final billingProvider = Provider<BillingService>((ref) => BillingService(ref.watch(storageProvider)));
 final subscriptionProvider = FutureProvider<Subscription>((ref) => ref.watch(billingProvider).me());
+final aiProvider = Provider<AiService>((ref) => AiService(ref.watch(storageProvider)));
+final iconProvider = Provider<IconService>((_) => IconService());

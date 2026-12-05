@@ -40,6 +40,14 @@ class AppDrawer extends ConsumerWidget {
           ListTile(leading: const Icon(Icons.settings_outlined), title: Text(t.get('settings')), onTap: () => go('/settings')),
           if (AppTexts.billingUrl.isNotEmpty)
             ListTile(
+                leading: const Icon(Icons.auto_awesome, color: AppColors.accent),
+                title: const Text('Créer avec l\'IA'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.push('/ai');
+                }),
+          if (AppTexts.billingUrl.isNotEmpty)
+            ListTile(
                 leading: const Icon(Icons.workspace_premium, color: Color(0xFFFFB300)),
                 title: const Text('Premium'),
                 onTap: () {

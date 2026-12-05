@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_constants.dart';
@@ -63,6 +64,28 @@ class ProjectDetailPage extends ConsumerWidget {
               const SizedBox(width: 8),
               ForgeButton(label: 'GitHub', icon: Icons.open_in_new, tonal: true, onPressed: () => openUrl(context, repo.htmlUrl)),
             ]),
+            TextButton.icon(
+              icon: const Icon(Icons.image_outlined, size: 18),
+              label: const Text('Remplacer l\'icône de l\'app'),
+              onPressed: () async {
+                final m = ScaffoldMessenger.of(context);
+                final pick = await FilePicker.platform.pickFiles(type: FileType.image);
+                final path = pick?.files.single.path;
+                if (path == null) return;
+                m.showSnackBar(const SnackBar(content: Text('Génération et envoi de l\'icône…')));
+                try {
+                  final files = await ref.read(iconProvider).build(path);
+                  final gh = ref.read(githubProvider);
+                  await gh.uploadFiles(repo: repo, files: files, message: 'Icône via FlutterForge', onProgress: (_, __) {});
+                  await gh.updateWorkflow(repo); // le workflow applique l'icône au build
+                  m.showSnackBar(const SnackBar(content: Text('Icône envoyée ✅ Lancez un Rebuild.')));
+                } on GithubException catch (e) {
+                  m.showSnackBar(SnackBar(content: Text(e.message)));
+                } catch (_) {
+                  m.showSnackBar(const SnackBar(content: Text('Image illisible. Choisissez un PNG ou JPG.')));
+                }
+              },
+            ),
             TextButton.icon(
               icon: const Icon(Icons.update, size: 18),
               label: const Text('Mettre à jour le workflow de build'),

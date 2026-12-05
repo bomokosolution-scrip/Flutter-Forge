@@ -2,18 +2,30 @@ import 'package:dio/dio.dart';
 import '../constants/app_constants.dart';
 import 'storage_service.dart';
 
-enum Plan { free, pro, promax }
+enum Plan { free, pro, promax, superpro }
 
 class Quota {
   const Quota(this.pub, this.priv);
   final int pub, priv;
 }
 
-const planQuota = {Plan.free: Quota(2, 0), Plan.pro: Quota(20, 1), Plan.promax: Quota(100, 5)};
+const planQuota = {
+  Plan.free: Quota(2, 0),
+  Plan.pro: Quota(20, 1),
+  Plan.promax: Quota(100, 5),
+  Plan.superpro: Quota(999999, 999999),
+};
+const planNames = {Plan.free: 'Gratuit', Plan.pro: 'Pro', Plan.promax: 'Pro Max', Plan.superpro: 'Super Pro'};
+
+/// Affiche ∞ pour les quotas illimités.
+String limitText(int n) => n >= 100000 ? '∞' : '$n';
 
 class Subscription {
-  const Subscription({this.plan = Plan.free, this.exp, this.usedPub = 0, this.usedPriv = 0});
+  const Subscription({this.plan = Plan.free, this.exp, this.usedPub = 0, this.usedPriv = 0, this.prices = const {}});
   final Plan plan;
+  /// {'USD': {'pro': 10, ...}, 'CDF': {...}} — fourni par le serveur.
+  final Map<String, Map<String, num>> prices;
+  String get label => planNames[plan]!;
   final DateTime? exp;
   final int usedPub, usedPriv;
   Quota get quota => planQuota[plan]!;
@@ -25,6 +37,8 @@ class Subscription {
         exp: j['exp'] == null ? null : DateTime.fromMillisecondsSinceEpoch((j['exp'] as num).toInt() * 1000),
         usedPub: (j['usage']?['pub'] as int?) ?? 0,
         usedPriv: (j['usage']?['priv'] as int?) ?? 0,
+        prices: ((j['prices'] as Map?) ?? {}).map((k, v) => MapEntry(
+            k as String, ((v as Map).map((a, b) => MapEntry(a as String, b as num))))),
       );
 }
 
@@ -53,8 +67,9 @@ class BillingService {
   }
 
   /// Renvoie l'URL de paiement Affrisend.
-  Future<String> checkout(Plan plan, {String currency = 'USD'}) async {
-    final r = await _dio.post<dynamic>('/v1/checkout', data: {'plan': plan.name, 'currency': currency}, options: await _auth());
+  Future<String> checkout(Plan plan, String currency) async {
+    final r = await _dio.post<dynamic>('/v1/checkout',
+        data: {'plan': plan.name, 'currency': currency}, options: await _auth());
     if (r.statusCode != 200) throw QuotaException('Impossible de lancer le paiement. Réessayez.');
     return (r.data as Map<String, dynamic>)['payment_url'] as String;
   }
@@ -67,12 +82,9 @@ class BillingService {
     if (r.statusCode == 200) return;
     if (r.statusCode == 402) {
       final d = r.data as Map<String, dynamic>;
-      final free = d['plan'] == 'free';
       throw QuotaException(d['private'] == true
-          ? 'Les projets privés ne sont pas inclus dans votre plan. Passez à Pro pour en créer.'
-          : free
-              ? 'Limite du plan gratuit atteinte : vous ne pouvez créer que ${d['limit']} projets. Passez à Pro pour en ajouter.'
-              : 'Limite de projets publics atteinte (${d['limit']}). Passez à un plan supérieur.');
+          ? 'Limite de projets privés atteinte (${d['limit']}). Passez à un plan supérieur.'
+          : 'Limite de projets publics atteinte (${d['limit']}). Passez à un plan supérieur.');
     }
     throw QuotaException('Vérification de l\'abonnement impossible. Vérifiez votre connexion.');
   }

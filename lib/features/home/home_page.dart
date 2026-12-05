@@ -49,7 +49,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         final q = sub.quota;
         if (_private ? sub.usedPriv >= q.priv : sub.usedPub >= q.pub) {
           if (mounted) {
-            _snack(_private ? 'Les projets privés sont réservés aux plans Pro.' : 'Limite du plan gratuit atteinte : 2 projets maximum. Passez à Pro pour en créer davantage.');
+            _snack(_private ? 'Les projets privés sont réservés aux plans Pro.' : 'Limite de projets publics atteinte.');
             context.push('/premium');
           }
           return;
@@ -83,8 +83,23 @@ class _HomePageState extends ConsumerState<HomePage> {
     final t = Theme.of(context).textTheme;
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text(AppTexts.slogan, style: t.bodyLarge),
-      const SizedBox(height: 16),
+      const SizedBox(height: 12),
+      if (BillingService.enabled) const _PlanBanner(),
       const _ActiveRepoCard(),
+      if (BillingService.enabled)
+        AnimatedCard(
+          onTap: () => context.push('/ai'),
+          child: Row(children: [
+            const Icon(Icons.auto_awesome, color: AppColors.accent),
+            const SizedBox(width: 12),
+            Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Créer avec l\'IA', style: t.titleMedium),
+              Text('Décrivez votre idée, Claude génère le projet.', style: t.bodySmall),
+            ])),
+            const Icon(Icons.chevron_right),
+          ]),
+        ),
       AnimatedCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -127,7 +142,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         ]),
       ),
       const SizedBox(height: 8),
-      Text('Historique récent des builds', style: t.titleMedium),
+      Text('Derniers builds', style: t.titleMedium),
       const SizedBox(height: 12),
       const _History(),
     ]);
@@ -147,8 +162,8 @@ class _History extends ConsumerWidget {
           message: 'Créez un dépôt ou importez un projet pour commencer.');
     }
     final lang = ref.watch(settingsProvider.select((s) => s.lang));
-    final isPrivate =
-        ref.watch(reposProvider).valueOrNull?.where((x) => x.fullName == active).firstOrNull?.isPrivate;
+    final repo = ref.watch(reposProvider).valueOrNull?.where((x) => x.fullName == active).firstOrNull;
+    final isPrivate = repo?.isPrivate;
     return ref.watch(runsProvider(active)).when(
           loading: () => const SkeletonList(),
           error: (e, _) => EmptyState(
@@ -161,7 +176,7 @@ class _History extends ConsumerWidget {
               ? EmptyState(lottie: AppAssets.loading, title: 'Aucun build sur $active')
               : Column(
                   children: [
-                    for (final r in runs)
+                    for (final r in runs.take(5))
                       AnimatedCard(
                         onTap: () => openUrl(context, r.htmlUrl),
                         child: Row(children: [
@@ -177,6 +192,10 @@ class _History extends ConsumerWidget {
                           StatusBadge(status: r.status, conclusion: r.conclusion),
                         ]),
                       ),
+                    if (runs.length > 5 && repo != null)
+                      TextButton(
+                          onPressed: () => context.push('/repo', extra: repo),
+                          child: Text('Voir tout (${runs.length})')),
                   ],
                 ),
         );
@@ -232,6 +251,43 @@ class _ActiveRepoCard extends ConsumerWidget {
         ),
         TextButton(onPressed: () => context.go('/projects'), child: const Text('Tous')),
         const Icon(Icons.unfold_more),
+      ]),
+    );
+  }
+}
+
+class _PlanBanner extends ConsumerWidget {
+  const _PlanBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sub = ref.watch(subscriptionProvider).valueOrNull;
+    final t = Theme.of(context).textTheme;
+    final label = sub?.label ?? '…';
+    final colors = {
+      Plan.free: Colors.blueGrey,
+      Plan.pro: const Color(0xFF0D47A1),
+      Plan.promax: const Color(0xFF6A1B9A),
+      Plan.superpro: const Color(0xFFE65100),
+    };
+    final c = colors[sub?.plan ?? Plan.free]!;
+    return AnimatedCard(
+      onTap: () => context.push('/premium'),
+      child: Row(children: [
+        Icon(Icons.workspace_premium, color: c, size: 32),
+        const SizedBox(width: 12),
+        Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Plan $label', style: t.titleMedium?.copyWith(color: c)),
+          Text(
+              sub == null
+                  ? 'Chargement…'
+                  : '${sub.usedPub > sub.quota.pub ? sub.quota.pub : sub.usedPub}/${limitText(sub.quota.pub)} publics · '
+                      '${sub.usedPriv > sub.quota.priv ? sub.quota.priv : sub.usedPriv}/${limitText(sub.quota.priv)} privés'
+                      '${sub.isPaid ? ' · ${sub.daysLeft} j' : ''}',
+              style: t.bodySmall),
+        ])),
+        if (sub?.plan != Plan.superpro) Text(sub?.isPaid == true ? 'Améliorer' : 'Passer Pro', style: TextStyle(color: c, fontWeight: FontWeight.w600)),
       ]),
     );
   }
