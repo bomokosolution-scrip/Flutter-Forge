@@ -160,28 +160,8 @@ export default {
                 contents: [{ role: 'user', parts: [{ text: userMsg }] }], generationConfig: { maxOutputTokens: 24000 } }),
             });
         if (!r.ok || !r.body) return json({ error: 'ai_upstream' }, 502);
-        const { readable, writable } = new TransformStream();
-        const w = writable.getWriter(); const enc = new TextEncoder();
-        (async () => {
-          const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
-          try {
-            for (;;) {
-              const { done, value } = await rd.read(); if (done) break;
-              buf += dec.decode(value, { stream: true });
-              let i; while ((i = buf.indexOf('\n')) >= 0) {
-                const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-                if (!line.startsWith('data:')) continue;
-                try {
-                  const d = JSON.parse(line.slice(5));
-                  const txt = useClaude ? (d.type === 'content_block_delta' ? d.delta?.text : '') : (d.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('');
-                  if (txt) await w.write(enc.encode(txt));
-                } catch {}
-              }
-            }
-          } catch { await w.write(enc.encode('\n=== ERROR ===')); }
-          await w.close();
-        })();
-        return new Response(readable, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+        // Le flux de l'IA est transmis tel quel (CPU minimal) ; l'app le décode.
+        return new Response(r.body, { headers: { 'content-type': 'text/event-stream', 'x-ai-provider': useClaude ? 'claude' : 'gemini', 'cache-control': 'no-store' } });
       }
       return json({ error: 'not_found' }, 404);
     } catch (e) { return json({ error: 'server', detail: String(e.message || e) }, 500); }
