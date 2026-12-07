@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutterforge/shared/widgets/tr_text.dart';
@@ -7,12 +9,12 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../core/constants/app_constants.dart';
 
 class AppUpdate {
-  AppUpdate(this.version, this.build, this.notes, this.url, this.mandatory);
-  final String version, notes, url;
+  AppUpdate(this.version, this.build, this.notes, this.url, this.mandatory, [this.sha = '']);
+  final String version, notes, url, sha;
   final int build;
   final bool mandatory;
   factory AppUpdate.fromJson(Map<String, dynamic> j) => AppUpdate(
-      (j['version'] ?? '') as String, (j['build'] as num).toInt(), (j['notes'] ?? '') as String, j['url'] as String, (j['mandatory'] as bool?) ?? false);
+      (j['version'] ?? '') as String, (j['build'] as num).toInt(), (j['notes'] ?? '') as String, j['url'] as String, (j['mandatory'] as bool?) ?? false, (j['sha'] ?? '') as String);
   bool get isNewer => build > AppTexts.appBuild;
 }
 
@@ -46,12 +48,21 @@ class _UpdateCardState extends State<_UpdateCard> {
       _status = 'Téléchargement…';
     });
     try {
+      if (!widget.u.url.startsWith('https://')) throw const FormatException('https');
       final dir = (await getExternalStorageDirectory()) ?? await getTemporaryDirectory();
       final path = '${dir.path}/flutterforge_${widget.u.build}.apk';
       await Dio().download(widget.u.url, path, deleteOnError: true, onReceiveProgress: (r, t) {
         if (mounted) setState(() => _p = t > 0 ? r / t : -1);
       });
       if (!mounted) return;
+      // Anti-falsification : si le panel fournit l'empreinte SHA-256, l'APK téléchargé doit lui correspondre.
+      if (widget.u.sha.isNotEmpty) {
+        final digest = await sha256.bind(File(path).openRead()).first;
+        if (digest.toString() != widget.u.sha.toLowerCase()) {
+          await File(path).delete();
+          throw const FormatException('sha');
+        }
+      }
       setState(() {
         _p = 1;
         _status = 'Installation…';
@@ -63,6 +74,14 @@ class _UpdateCardState extends State<_UpdateCard> {
         _status = 'Appuyez sur « Installer » dans la fenêtre Android.';
       });
     } catch (e) {
+      if (e is FormatException) {
+        if (mounted) setState(() {
+          _busy = false;
+          _p = null;
+          _status = 'Fichier de mise à jour invalide (empreinte différente). Installation annulée par sécurité.';
+        });
+        return;
+      }
       final code = e is DioException ? e.response?.statusCode : null;
       if (mounted) setState(() {
         _busy = false;

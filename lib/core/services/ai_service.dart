@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive.dart';
@@ -112,7 +113,7 @@ class AiService {
   Future<String> chat(List<Map<String, String>> messages, String context, void Function(String full) onText) =>
       _stream('/v1/ai/chat', {'messages': messages, 'context': context}, onText);
 
-  Future<String> generateZip(String name, String idea, void Function(String status, int files) onProgress) async {
+  Future<Uint8List> generateZip(String name, String idea, void Function(String status, int files) onProgress) async {
     var files = 0;
     final text = await _stream('/v1/ai/generate', {'name': name, 'idea': idea}, (full) {
       final n = RegExp(r'^=== FILE: ', multiLine: true).allMatches(full).length;
@@ -129,10 +130,6 @@ class AiService {
       final bytes = utf8.encode(body);
       archive.addFile(ArchiveFile(path, bytes.length, bytes));
     });
-    final dir = await getTemporaryDirectory();
-    final slug = name.trim().isEmpty ? 'projet' : name.trim().replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
-    final out = File(p.join(dir.path, '${slug}_${DateTime.now().millisecondsSinceEpoch}.zip'));
-    await out.writeAsBytes(ZipEncoder().encode(archive)!);
-    return out.path;
+    return Uint8List.fromList(ZipEncoder().encode(archive)!);
   }
 }

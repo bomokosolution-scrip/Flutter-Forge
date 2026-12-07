@@ -1,9 +1,9 @@
-import 'dart:io';
+import 'dart:typed_data';
 
-/// Fichier extrait du ZIP, prêt à être envoyé vers GitHub.
+/// Fichier extrait ou généré, gardé en mémoire (fonctionne sur Android, Windows et web).
 class LocalFile {
-  const LocalFile(this.path, this.file, this.size);
+  const LocalFile(this.path, this.bytes);
   final String path;
-  final File file;
-  final int size;
+  final Uint8List bytes;
+  int get size => bytes.length;
 }

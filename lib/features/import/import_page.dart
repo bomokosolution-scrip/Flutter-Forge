@@ -1,11 +1,10 @@
-import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutterforge/shared/widgets/tr_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/notif_channels.dart';
 import '../../core/constants/workflow_template.dart';
@@ -33,8 +32,8 @@ class _Node {
 }
 
 class ImportPage extends ConsumerStatefulWidget {
-  const ImportPage({super.key, required this.zipPath});
-  final String zipPath;
+  const ImportPage({super.key, required this.zipBytes});
+  final Uint8List zipBytes;
   @override
   ConsumerState<ImportPage> createState() => _ImportPageState();
 }
@@ -62,15 +61,12 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       _label = 'Extraction…';
     });
     try {
-      final bytes = await File(widget.zipPath).readAsBytes();
+      final bytes = widget.zipBytes;
       final archive = ZipDecoder().decodeBytes(bytes);
       final entries = archive.files.where((f) => f.isFile && !f.name.contains('..')).toList();
       // Si le ZIP contient un seul dossier racine, on l'aplatit.
       final roots = entries.map((f) => f.name.split('/').first).toSet();
       final strip = roots.length == 1 && entries.every((f) => f.name.contains('/')) ? '${roots.first}/' : '';
-      final tmp = await getTemporaryDirectory();
-      final dir = Directory(p.join(tmp.path, 'ff_${DateTime.now().millisecondsSinceEpoch}'));
-      await dir.create(recursive: true);
 
       final out = <LocalFile>[];
       for (var i = 0; i < entries.length; i++) {
@@ -79,10 +75,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         final skip = name.isEmpty || name.startsWith('__MACOSX/') || name.endsWith('.DS_Store') ||
             name.startsWith('.git/') || name.startsWith('build/') || name.startsWith('.dart_tool/');
         if (!skip) {
-          final file = File(p.join(dir.path, name));
-          await file.create(recursive: true);
-          await file.writeAsBytes(f.content as List<int>);
-          out.add(LocalFile(name, file, f.size));
+          out.add(LocalFile(name, Uint8List.fromList(f.content as List<int>)));
         }
         if (i % 5 == 0 || i == entries.length - 1) {
           if (!mounted) return;
@@ -139,10 +132,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       ref.invalidate(subscriptionProvider);
       final files = [..._files];
       if (_addWorkflow && !_hasWorkflow) {
-        final tmp = await getTemporaryDirectory();
-        final f = File(p.join(tmp.path, 'ff_build.yml'));
-        await f.writeAsString(workflowTemplate);
-        files.add(LocalFile('.github/workflows/build.yml', f, await f.length()));
+        files.add(LocalFile('.github/workflows/build.yml', Uint8List.fromList(utf8.encode(workflowTemplate))));
       }
       await ref.read(githubProvider).uploadFiles(
             repo: repo,

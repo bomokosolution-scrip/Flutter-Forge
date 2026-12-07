@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutterforge/shared/widgets/tr_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -100,7 +101,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           Text('Token (scopes : repo + workflow). Stocké chiffré sur votre appareil.',
               style: t.bodyMedium, textAlign: TextAlign.center),
           const SizedBox(height: 16),
-          if (AppTexts.githubClientId.isNotEmpty) ...[
+          if (AppTexts.githubClientId.isNotEmpty && !kIsWeb) ...[
             SizedBox(
                 width: double.infinity,
                 child: ForgeButton(label: 'Se connecter avec GitHub', icon: Icons.login, onPressed: _deviceLogin)),

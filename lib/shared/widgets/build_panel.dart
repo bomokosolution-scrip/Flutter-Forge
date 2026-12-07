@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutterforge/shared/widgets/tr_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,6 +46,11 @@ class _BuildPanelState extends ConsumerState<BuildPanel> {
   void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   Future<void> _download(String fullName, int runId) async {
+    if (kIsWeb || !Platform.isAndroid) {
+      // Hors Android : l'APK se récupère depuis la page du build sur GitHub.
+      openUrl(context, 'https://github.com/$fullName/actions/runs/$runId');
+      return;
+    }
     setState(() => _dl = 0);
     try {
       final dir = (await getExternalStorageDirectory()) ?? await getTemporaryDirectory();

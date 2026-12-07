@@ -75,9 +75,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _pickZip() async {
-    final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
-    final path = r?.files.single.path;
-    if (path != null && mounted) context.push('/import', extra: path);
+    final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['zip'], withData: true);
+    final bytes = r?.files.single.bytes;
+    if (bytes != null && mounted) context.push('/import', extra: bytes);
   }
 
   @override

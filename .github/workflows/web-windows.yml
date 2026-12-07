@@ -1,0 +1,78 @@
+name: Build Web et Windows
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: bash tool/setup_platform.sh web
+      - run: python tool/stub_firebase.py
+      - name: Titre et icône
+        run: |
+          sed -i 's#<title>.*</title>#<title>FlutterForge</title>#' web/index.html
+          cp assets/icons/app_icon.png web/favicon.png
+          cp assets/icons/app_icon.png web/icons/Icon-192.png
+          cp assets/icons/app_icon.png web/icons/Icon-512.png
+          cp assets/icons/app_icon.png web/icons/Icon-maskable-192.png
+          cp assets/icons/app_icon.png web/icons/Icon-maskable-512.png
+      - run: flutter pub get
+      - name: Build web (pour Cloudflare Pages ou autre hébergeur à la racine)
+        run: flutter build web --release --base-href "/" --dart-define=BILLING_URL=${{ vars.BILLING_URL }} --dart-define=GH_CLIENT_ID=${{ vars.GH_CLIENT_ID }} --dart-define=APP_BUILD=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FlutterForge-web
+          path: build/web
+      - name: Build web (GitHub Pages)
+        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/" --dart-define=BILLING_URL=${{ vars.BILLING_URL }} --dart-define=GH_CLIENT_ID=${{ vars.GH_CLIENT_ID }} --dart-define=APP_BUILD=${{ github.run_number }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: bash tool/setup_platform.sh windows
+        shell: bash
+      - run: python tool/stub_firebase.py
+      - run: flutter pub get
+      - name: Build Windows
+        shell: bash
+        run: flutter build windows --release --dart-define=BILLING_URL=${{ vars.BILLING_URL }} --dart-define=GH_CLIENT_ID=${{ vars.GH_CLIENT_ID }} --dart-define=APP_BUILD=${{ github.run_number }}
+      - name: Archive ZIP
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath FlutterForge-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FlutterForge-windows
+          path: FlutterForge-windows.zip

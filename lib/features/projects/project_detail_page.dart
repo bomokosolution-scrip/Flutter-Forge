@@ -72,12 +72,12 @@ class ProjectDetailPage extends ConsumerWidget {
               label: const Text('Remplacer l\'icône de l\'app'),
               onPressed: () async {
                 final m = ScaffoldMessenger.of(context);
-                final pick = await FilePicker.platform.pickFiles(type: FileType.image);
-                final path = pick?.files.single.path;
-                if (path == null) return;
+                final pick = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
+                final bytes = pick?.files.single.bytes;
+                if (bytes == null) return;
                 m.showSnackBar(const SnackBar(content: Text('Génération et envoi de l\'icône…')));
                 try {
-                  final files = await ref.read(iconProvider).build(path);
+                  final files = await ref.read(iconProvider).build(bytes);
                   final gh = ref.read(githubProvider);
                   await gh.uploadFiles(repo: repo, files: files, message: 'Icône via FlutterForge', onProgress: (_, __) {});
                   await gh.updateWorkflow(repo); // le workflow applique l'icône au build

@@ -18,6 +18,9 @@ if 'android:scheme="https"' not in s:
     else:
         s = s.replace('<application', '    <queries>\n        ' + intent + '\n    </queries>\n    <application', 1)
 s = re.sub(r'android:label="[^"]*"', 'android:label="FlutterForge"', s, count=1)
+# Durcissement : pas de sauvegarde adb (protège les données), pas de trafic HTTP en clair.
+if 'android:allowBackup' not in s:
+    s = s.replace('<application', '<application android:allowBackup="false" android:usesCleartextTraffic="false"', 1)
 m.write_text(s)
 
 for name in ('build.gradle.kts', 'build.gradle'):

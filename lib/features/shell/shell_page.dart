@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutterforge/shared/widgets/tr_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,7 +86,7 @@ class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserv
   }
 
   Future<void> _checkUpdate() async {
-    if (!BillingService.enabled) return;
+    if (!BillingService.enabled || kIsWeb || !Platform.isAndroid) return;
     try {
       final j = await ref.read(billingProvider).appUpdate();
       if (!mounted) return;

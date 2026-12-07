@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -43,7 +44,7 @@ final appRouter = GoRouter(
     ),
     GoRoute(
         path: '/import',
-        pageBuilder: (c, s) => _page(s, ImportPage(zipPath: s.extra! as String))),
+        pageBuilder: (c, s) => _page(s, ImportPage(zipBytes: s.extra! as Uint8List))),
     GoRoute(
         path: '/repo',
         pageBuilder: (c, s) => _page(s, ProjectDetailPage(repo: s.extra! as Repo))),

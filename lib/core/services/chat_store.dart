@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -22,8 +24,16 @@ class ChatStore {
     return File(p.join(dir.path, 'chat_${fullName.replaceAll('/', '__')}.json'));
   }
 
+  static const _web = FlutterSecureStorage();
+  String _k(String n) => 'chat_${n.replaceAll('/', '__')}';
+
   Future<List<ChatMsg>> load(String fullName) async {
     try {
+      if (kIsWeb) {
+        final raw = await _web.read(key: _k(fullName));
+        if (raw == null) return [];
+        return (jsonDecode(raw) as List).map((e) => ChatMsg.fromJson(e as Map<String, dynamic>)).toList();
+      }
       final f = await _file(fullName);
       if (!await f.exists()) return [];
       return (jsonDecode(await f.readAsString()) as List)
@@ -37,6 +47,10 @@ class ChatStore {
   Future<void> save(String fullName, List<ChatMsg> msgs) async {
     try {
       final keep = msgs.length > 200 ? msgs.sublist(msgs.length - 200) : msgs;
+      if (kIsWeb) {
+        await _web.write(key: _k(fullName), value: jsonEncode(keep.map((m) => m.toJson()).toList()));
+        return;
+      }
       await (await _file(fullName)).writeAsString(jsonEncode(keep.map((m) => m.toJson()).toList()));
     } catch (_) {}
   }

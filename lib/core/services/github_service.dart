@@ -259,7 +259,7 @@ class GithubService {
         for (var i = 0; i < files.length; i += batch) {
           final chunk = files.sublist(i, (i + batch).clamp(0, files.length));
           final shas = await Future.wait(chunk.map((f) async {
-            final bytes = await f.file.readAsBytes();
+            final bytes = f.bytes;
             final r = await _dio.post<dynamic>('/repos/$full/git/blobs',
                 data: {'content': base64Encode(bytes), 'encoding': 'base64'});
             return (r.data as Map<String, dynamic>)['sha'] as String;

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:io';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutterforge/shared/widgets/tr_text.dart';
@@ -174,15 +176,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     if (files.isEmpty) return;
     setState(() => _busy = true);
     try {
-      final tmp = await getTemporaryDirectory();
-      final dir = Directory(p.join(tmp.path, 'ff_ai_${DateTime.now().millisecondsSinceEpoch}'))..createSync(recursive: true);
-      final list = <LocalFile>[];
-      for (final e in files.entries) {
-        final f = File(p.join(dir.path, e.key));
-        await f.create(recursive: true);
-        await f.writeAsString(e.value);
-        list.add(LocalFile(e.key, f, e.value.length));
-      }
+      final list = <LocalFile>[for (final e in files.entries) LocalFile(e.key, Uint8List.fromList(utf8.encode(e.value)))];
       await ref.read(githubProvider).uploadFiles(
           repo: _repo, files: list, message: 'Modification via assistant IA', onProgress: (_, __) {});
       m.applied = true;

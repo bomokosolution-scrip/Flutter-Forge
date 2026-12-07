@@ -30,17 +30,12 @@ class IconService {
     return (await out.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
   }
 
-  Future<List<LocalFile>> build(String imagePath) async {
-    final codec = await ui.instantiateImageCodec(await File(imagePath).readAsBytes());
+  Future<List<LocalFile>> build(Uint8List imageBytes) async {
+    final codec = await ui.instantiateImageCodec(imageBytes);
     final img = (await codec.getNextFrame()).image;
-    final tmp = await getTemporaryDirectory();
-    final dir = Directory(p.join(tmp.path, 'ff_icon_${DateTime.now().millisecondsSinceEpoch}'))..createSync(recursive: true);
     final out = <LocalFile>[];
     Future<void> add(String rel, List<int> bytes) async {
-      final f = File(p.join(dir.path, rel));
-      await f.create(recursive: true);
-      await f.writeAsBytes(bytes);
-      out.add(LocalFile('.forge/icon/res/$rel', f, bytes.length));
+      out.add(LocalFile('.forge/icon/res/$rel', Uint8List.fromList(bytes)));
     }
 
     for (final e in _legacy.entries) {

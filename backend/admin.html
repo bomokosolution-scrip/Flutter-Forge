@@ -137,6 +137,7 @@ label{display:block;font-size:12px;color:var(--mut);margin:12px 2px 6px}
         <label>Numéro de build (nombre, doit augmenter à chaque version)</label><input id="ubuild" type="number" inputmode="numeric" placeholder="Ex. 12">
         <label>Nouveautés</label><textarea id="unotes" placeholder="Une ligne par nouveauté"></textarea>
         <label>Lien de téléchargement de l'APK (https)</label><input id="uurl" placeholder="https://github.com/…/releases/download/…/app.apk">
+        <label>Empreinte SHA-256 de l'APK (optionnel mais recommandé : l'app refuse un fichier modifié)</label><input id="usha" placeholder="64 caractères hexadécimaux" maxlength="64">
         <div class="sw"><input type="checkbox" id="umand"><span>Mise à jour obligatoire</span></div>
         <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="upub">Publier la mise à jour</button>
         <button class="btn g" id="uclr">Retirer</button></div></div>
@@ -237,7 +238,7 @@ function recount(){const s={total:D.users.length,paid:0,byPlan:{free:0,pro:0,pro
 async function send(to,title,body,done){if(!title.trim()||!body.trim())return toast('Titre et message requis','err');
  try{const r=await api('notify',{to,title,body});D.log.unshift(r.item);hash='';renderNotify();done&&done();toast(r.pushed?'Notification push envoyée 🔔':'Message enregistré (push non envoyé)')}catch(e){toast(e.message,'err')}}
 $('#nsend').onclick=()=>send($('#nto').value,$('#ntitle').value,$('#nbody').value,()=>{$('#ntitle').value='';$('#nbody').value=''});
-$('#upub').onclick=async()=>{try{const r=await api('update',{version:$('#uver').value,build:+$('#ubuild').value,notes:$('#unotes').value,url:$('#uurl').value,mandatory:$('#umand').checked});D.update=r.update;hash='';renderUpdate();toast('Mise à jour publiée 🚀')}catch(e){toast(e.message,'err')}};
+$('#upub').onclick=async()=>{try{const r=await api('update',{version:$('#uver').value,build:+$('#ubuild').value,notes:$('#unotes').value,url:$('#uurl').value,sha:$('#usha').value,mandatory:$('#umand').checked});D.update=r.update;hash='';renderUpdate();toast('Mise à jour publiée 🚀')}catch(e){toast(e.message,'err')}};
 $('#ppub').onclick=()=>pset(true);
 $('#pdis').onclick=()=>pset(false);
 $('#pclr').onclick=async()=>{try{await api('promo',{clear:true});D.promo=null;pFilled=false;$('#ptext').value='';pstate();toast('Promo supprimée')}catch(e){toast(e.message,'err')}};

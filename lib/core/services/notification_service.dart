@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../constants/notif_channels.dart';
 
@@ -9,7 +11,10 @@ class NotificationService {
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
 
+  static bool get _supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
   Future<void> init() async {
+    if (!_supported) return;
     const settings = InitializationSettings(
       android: AndroidInitializationSettings('ic_stat_info'),
       iOS: DarwinInitializationSettings(
@@ -32,6 +37,7 @@ class NotificationService {
 
   /// À appeler au bon moment (après validation du token) : Android 13+ et iOS.
   Future<bool> requestPermission() async {
+    if (!_supported) return false;
     final a = await _android?.requestNotificationsPermission();
     final i = await _plugin
         .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
