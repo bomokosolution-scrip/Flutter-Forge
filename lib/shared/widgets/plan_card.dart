@@ -70,7 +70,19 @@ class PlanCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sub = ref.watch(subscriptionProvider).valueOrNull;
     final tt = Theme.of(context).textTheme;
-    final plan = sub?.plan ?? Plan.free;
+    // Pas encore d'abonnement connu : carte neutre, jamais « Gratuit » par défaut.
+    if (sub == null) {
+      return Container(
+        height: 150,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.5),
+          borderRadius: BorderRadius.circular(28),
+        ),
+        alignment: Alignment.center,
+        child: const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.5)),
+      );
+    }
+    final plan = sub.plan;
     final st = PlanStyle.of(plan);
     final pub = sub == null ? 0 : (sub.usedPub > sub.quota.pub ? sub.quota.pub : sub.usedPub);
     final priv = sub == null ? 0 : (sub.usedPriv > sub.quota.priv ? sub.quota.priv : sub.usedPriv);
