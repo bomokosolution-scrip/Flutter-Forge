@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutterforge/shared/widgets/tr_text.dart';
+import 'package:flutterforge/shared/widgets/plan_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -34,6 +36,12 @@ class AppDrawer extends ConsumerWidget {
               ])),
             ]),
           ),
+          if (AppTexts.billingUrl.isNotEmpty)
+            PlanMini(onTap: () {
+              Navigator.of(context).pop();
+              context.push('/premium');
+            }),
+          const SizedBox(height: 8),
           const Divider(height: 1),
           ListTile(leading: const Icon(Icons.home_outlined), title: Text(t.get('home')), onTap: () => go('/home')),
           ListTile(leading: const Icon(Icons.folder_outlined), title: Text(t.get('projects')), onTap: () => go('/projects')),

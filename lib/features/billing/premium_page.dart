@@ -1,5 +1,7 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutterforge/shared/widgets/tr_text.dart';
+import 'package:flutterforge/shared/widgets/plan_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../core/services/billing_service.dart';
@@ -97,23 +99,17 @@ class _PremiumPageState extends ConsumerState<PremiumPage> with WidgetsBindingOb
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
           if (sub.hasError)
             const AnimatedCard(child: Text('Impossible de charger votre abonnement. Tirez pour réessayer.')),
-          AnimatedCard(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Votre plan : ${cur.label}', style: t.titleLarge),
-            if (cur.isPaid) Text('Expire dans ${cur.daysLeft} jour(s)', style: t.bodySmall),
-            const SizedBox(height: 12),
-            _bar('Projets publics', cur.usedPub, cur.quota.pub),
-            const SizedBox(height: 8),
-            _bar('Projets privés', cur.usedPriv, cur.quota.priv),
-            if (_waiting != null) ...[
-              const SizedBox(height: 12),
-              const Row(children: [
+          const PlanCard(),
+          if (_waiting != null)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Row(children: [
                 SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                 SizedBox(width: 10),
                 Expanded(child: Text('Confirmation du paiement en cours…')),
               ]),
-            ],
-          ])),
+            ),
+          const SizedBox(height: 12),
           Center(
               child: SegmentedButton<String>(
             showSelectedIcon: false,

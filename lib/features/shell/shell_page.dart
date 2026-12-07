@@ -1,10 +1,12 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutterforge/shared/widgets/tr_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants/l10n.dart';
 import '../../core/providers.dart';
 import '../../core/services/billing_service.dart';
+import '../promo/promo_host.dart';
 import '../update/update_dialog.dart';
 import 'app_drawer.dart';
 
@@ -56,7 +58,7 @@ class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserv
       _tick++;
       ref.invalidate(subscriptionProvider); // l'ancienne valeur reste affichée pendant le rechargement : pas de clignotement
       if (_tick % 3 == 0) ref.read(inboxProvider.notifier).poll();
-      if (_tick % 12 == 0) _checkUpdate();
+      if (_tick % 2 == 0) _checkUpdate();
     });
   }
 
@@ -107,7 +109,7 @@ class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserv
               onPressed: () => context.push('/inbox')),
       ]),
       drawer: const AppDrawer(),
-      body: widget.child,
+      body: PromoHost(child: widget.child),
       bottomNavigationBar: NavigationBar(
         selectedIndex: i,
         onDestinationSelected: (n) => context.go(ShellPage._tabs[n]),

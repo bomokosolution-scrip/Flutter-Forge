@@ -1,5 +1,7 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutterforge/shared/widgets/tr_text.dart';
+import 'package:flutterforge/shared/widgets/plan_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants/app_constants.dart';
@@ -256,39 +258,9 @@ class _ActiveRepoCard extends ConsumerWidget {
   }
 }
 
-class _PlanBanner extends ConsumerWidget {
+class _PlanBanner extends StatelessWidget {
   const _PlanBanner();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final sub = ref.watch(subscriptionProvider).valueOrNull;
-    final t = Theme.of(context).textTheme;
-    final label = sub?.label ?? '…';
-    final colors = {
-      Plan.free: Colors.blueGrey,
-      Plan.pro: const Color(0xFF0D47A1),
-      Plan.promax: const Color(0xFF6A1B9A),
-      Plan.superpro: const Color(0xFFE65100),
-    };
-    final c = colors[sub?.plan ?? Plan.free]!;
-    return AnimatedCard(
-      onTap: () => context.push('/premium'),
-      child: Row(children: [
-        Icon(Icons.workspace_premium, color: c, size: 32),
-        const SizedBox(width: 12),
-        Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Plan $label', style: t.titleMedium?.copyWith(color: c)),
-          Text(
-              sub == null
-                  ? 'Chargement…'
-                  : '${sub.usedPub > sub.quota.pub ? sub.quota.pub : sub.usedPub}/${limitText(sub.quota.pub)} publics · '
-                      '${sub.usedPriv > sub.quota.priv ? sub.quota.priv : sub.usedPriv}/${limitText(sub.quota.priv)} privés'
-                      '${sub.isPaid ? ' · ${sub.daysLeft} j' : ''}',
-              style: t.bodySmall),
-        ])),
-        if (sub?.plan != Plan.superpro) Text(sub?.isPaid == true ? 'Améliorer' : 'Passer Pro', style: TextStyle(color: c, fontWeight: FontWeight.w600)),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => PlanCard(onTap: () => context.push('/premium'));
 }

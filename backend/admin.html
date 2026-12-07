@@ -112,7 +112,7 @@ label{display:block;font-size:12px;color:var(--mut);margin:12px 2px 6px}
       <button class="btn g" id="out" style="padding:8px 12px">Quitter</button></div>
     <nav id="tabs">
       <button data-v="dash" class="on">📊 Tableau de bord</button><button data-v="users">👥 Utilisateurs</button>
-      <button data-v="notify">🔔 Notifications</button><button data-v="update">🚀 Mises à jour</button></nav>
+      <button data-v="notify">🔔 Notifications</button><button data-v="update">🚀 Mises à jour</button><button data-v="promo">📣 Promo</button></nav>
   </header>
   <main>
     <section class="view on" id="v-dash">
@@ -140,6 +140,20 @@ label{display:block;font-size:12px;color:var(--mut);margin:12px 2px 6px}
         <div class="sw"><input type="checkbox" id="umand"><span>Mise à jour obligatoire</span></div>
         <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="upub">Publier la mise à jour</button>
         <button class="btn g" id="uclr">Retirer</button></div></div>
+    </section>
+    <section class="view" id="v-promo">
+      <div class="card"><div class="sw" style="margin-top:0"><input type="checkbox" id="pon"><span>Promotion active</span></div>
+        <label>Texte du toast</label><input id="ptext" maxlength="160" placeholder="Ex. Passez Pro : 20 projets publics + 1 privé 🚀">
+        <label>Texte du bouton</label><input id="pcta" maxlength="30" placeholder="Voir les plans">
+        <label>Position</label><select id="ppos"><option value="top">Haut</option><option value="center">Centre</option><option value="bottom">Bas</option></select>
+        <label>Première apparition après (secondes)</label><input id="pdelay" type="number" inputmode="numeric" value="10">
+        <label>Se répète toutes les (secondes, 0 = une seule fois par ouverture)</label><input id="pevery" type="number" inputmode="numeric" value="120">
+        <label>Durée d'affichage (secondes)</label><input id="pshow" type="number" inputmode="numeric" value="6">
+        <label>Cible</label><select id="ptarget"><option value="free">Utilisateurs gratuits seulement</option><option value="all">Tous les utilisateurs</option></select>
+        <div style="display:flex;gap:12px;margin-top:6px"><div style="flex:1"><label>Couleur 1</label><input id="pc1" type="color" value="#007fff" style="height:44px;padding:4px"></div>
+        <div style="flex:1"><label>Couleur 2</label><input id="pc2" type="color" value="#f7d618" style="height:44px;padding:4px"></div></div>
+        <label>Aperçu</label><div id="pprev" style="border-radius:16px;padding:14px 16px;color:#fff;font-weight:600;box-shadow:0 8px 24px #0006"></div>
+        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ppub">Enregistrer et publier</button><button class="btn g" id="pclr">Supprimer</button></div></div>
     </section>
   </main>
 </div>
@@ -170,7 +184,11 @@ async function login(){KEY=$('#key').value.trim();if(!KEY)return;$('#go').disabl
  try{await refresh(true);sessionStorage.setItem('ak',KEY);$('#login').classList.add('hidden');$('#app').classList.remove('hidden');$('#key').value=''}
  catch(e){if(e.message!=='auth')$('#lerr').textContent='Connexion impossible.'}$('#go').disabled=false}
 async function refresh(force){const d=await api('overview');const h=JSON.stringify(d);if(!force&&h===hash)return;hash=h;D=d;render()}
-function render(){renderDash();renderUsers();renderNotify();renderUpdate()}
+let pFilled=false;
+function prevPromo(){$('#pprev').style.background=`linear-gradient(135deg,${$('#pc1').value},${$('#pc2').value})`;$('#pprev').textContent=$('#ptext').value||'Aperçu du message'}
+function renderPromo(){if(pFilled)return;pFilled=true;const p=D.promo;if(p){$('#pon').checked=p.on;$('#ptext').value=p.text;$('#pcta').value=p.cta||'';$('#ppos').value=p.pos;$('#pdelay').value=p.delay;$('#pevery').value=p.every;$('#pshow').value=p.show;$('#ptarget').value=p.target;$('#pc1').value=p.c1;$('#pc2').value=p.c2}prevPromo()}
+['ptext','pc1','pc2'].forEach(i=>document.addEventListener('input',e=>{if(e.target.id===i)prevPromo()}));
+function render(){renderDash();renderUsers();renderNotify();renderUpdate();renderPromo()}
 function renderDash(){const s=D.stats,rev=D.revenue;
  const cards=[['b','Utilisateurs',s.total],['y','Abonnés actifs',s.paid],['b','Pro',s.byPlan.pro],['y','Pro Max',s.byPlan.promax],['r','Super Pro',s.byPlan.superpro],['r','Gratuits',s.byPlan.free]];
  const g=$('#stats');if(g.children.length!==cards.length)g.innerHTML=cards.map(c=>`<div class="card stat ${c[0]}"><div class="n" data-v="0">0</div><div class="l">${c[1]}</div></div>`).join('');
@@ -215,6 +233,8 @@ async function send(to,title,body,done){if(!title.trim()||!body.trim())return to
  try{const r=await api('notify',{to,title,body});D.log.unshift(r.item);hash='';renderNotify();done&&done();toast(r.pushed?'Notification push envoyée 🔔':'Message enregistré (push non envoyé)')}catch(e){toast(e.message,'err')}}
 $('#nsend').onclick=()=>send($('#nto').value,$('#ntitle').value,$('#nbody').value,()=>{$('#ntitle').value='';$('#nbody').value=''});
 $('#upub').onclick=async()=>{try{const r=await api('update',{version:$('#uver').value,build:+$('#ubuild').value,notes:$('#unotes').value,url:$('#uurl').value,mandatory:$('#umand').checked});D.update=r.update;hash='';renderUpdate();toast('Mise à jour publiée 🚀')}catch(e){toast(e.message,'err')}};
+$('#ppub').onclick=async()=>{try{const r=await api('promo',{on:$('#pon').checked,text:$('#ptext').value,cta:$('#pcta').value,pos:$('#ppos').value,delay:+$('#pdelay').value,every:+$('#pevery').value,show:+$('#pshow').value,target:$('#ptarget').value,c1:$('#pc1').value,c2:$('#pc2').value});D.promo=r.promo;toast(r.promo.on?'Promo publiée 📣':'Promo enregistrée (désactivée)')}catch(e){toast(e.message,'err')}};
+$('#pclr').onclick=async()=>{try{await api('promo',{clear:true});D.promo=null;pFilled=false;$('#ptext').value='';$('#pon').checked=false;toast('Promo supprimée')}catch(e){toast(e.message,'err')}};
 $('#uclr').onclick=async()=>{try{await api('update',{clear:true});D.update=null;hash='';renderUpdate();toast('Mise à jour retirée')}catch(e){toast(e.message,'err')}};
 $('#q').oninput=()=>D&&renderUsers();
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));if(b.dataset.v==='dash')renderDash()};

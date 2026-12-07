@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutterforge/shared/widgets/tr_text.dart';
 import '../../core/constants/app_constants.dart';
 
 /// Badge de statut animé (en attente / en cours / réussi / échec).

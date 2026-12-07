@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutterforge/shared/widgets/tr_text.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -61,11 +62,14 @@ class _UpdateCardState extends State<_UpdateCard> {
         _busy = false;
         _status = 'Appuyez sur « Installer » dans la fenêtre Android.';
       });
-    } catch (_) {
+    } catch (e) {
+      final code = e is DioException ? e.response?.statusCode : null;
       if (mounted) setState(() {
         _busy = false;
         _p = null;
-        _status = 'Échec du téléchargement. Vérifiez votre connexion et réessayez.';
+        _status = code != null
+            ? 'Lien de mise à jour invalide (erreur $code). Le lien doit être un téléchargement direct du fichier .apk.'
+            : 'Échec du téléchargement. Vérifiez votre connexion et réessayez.';
       });
     }
   }

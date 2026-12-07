@@ -80,6 +80,12 @@ class BillingService {
   }
 
   /// Dernière mise à jour publiée (ou null).
+  Future<Map<String, dynamic>?> promo() async {
+    final r = await _dio.get<dynamic>('/v1/promo');
+    final p = (r.data as Map?)?['promo'];
+    return p is Map ? Map<String, dynamic>.from(p) : null;
+  }
+
   Future<Map<String, dynamic>?> appUpdate() async {
     final r = await _dio.get<dynamic>('/v1/app-update');
     if (r.statusCode != 200) return null;
