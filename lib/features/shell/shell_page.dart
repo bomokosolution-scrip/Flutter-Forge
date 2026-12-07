@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,6 +33,8 @@ class ShellPage extends ConsumerStatefulWidget {
 
 class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserver {
   bool _shown = false;
+  Timer? _live;
+  int _tick = 0;
 
   @override
   void initState() {
@@ -41,11 +44,25 @@ class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserv
       ref.read(inboxProvider.notifier).start();
       ref.read(pushProvider).init();
       _checkUpdate();
+      _startLive();
+    });
+  }
+
+  /// Effet immédiat : l'abonnement, les messages et les mises à jour sont revérifiés en direct.
+  void _startLive() {
+    if (!BillingService.enabled) return;
+    _live?.cancel();
+    _live = Timer.periodic(const Duration(seconds: 5), (_) {
+      _tick++;
+      ref.invalidate(subscriptionProvider); // l'ancienne valeur reste affichée pendant le rechargement : pas de clignotement
+      if (_tick % 3 == 0) ref.read(inboxProvider.notifier).poll();
+      if (_tick % 12 == 0) _checkUpdate();
     });
   }
 
   @override
   void dispose() {
+    _live?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -53,8 +70,12 @@ class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) {
+      ref.invalidate(subscriptionProvider);
       ref.read(inboxProvider.notifier).poll();
       _checkUpdate();
+      _startLive();
+    } else if (s == AppLifecycleState.paused) {
+      _live?.cancel();
     }
   }
 

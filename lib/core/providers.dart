@@ -108,4 +108,7 @@ final inboxProvider = StateNotifierProvider<InboxController, List<InboxItem>>(
     (ref) => InboxController(ref.watch(billingProvider), ref.watch(storageProvider), ref.watch(notificationProvider)));
 
 final pushProvider = Provider<PushService>((ref) => PushService(
-    ref.watch(billingProvider), ref.watch(notificationProvider), () => ref.read(inboxProvider.notifier).poll()));
+    ref.watch(billingProvider), ref.watch(notificationProvider), () async {
+      ref.invalidate(subscriptionProvider);
+      await ref.read(inboxProvider.notifier).poll();
+    }));
