@@ -3,10 +3,12 @@ import '../shared/models/repo.dart';
 import '../shared/models/workflow_run.dart';
 import 'services/ai_service.dart';
 import 'services/billing_service.dart';
+import 'services/inbox_controller.dart';
 import 'services/chat_store.dart';
 import 'services/icon_service.dart';
 import 'services/github_service.dart';
 import 'services/notification_service.dart';
+import 'services/push_service.dart';
 import 'services/signature_store.dart';
 import 'services/storage_service.dart';
 
@@ -101,3 +103,9 @@ class AuthActions {
 }
 
 final authProvider = Provider<AuthActions>((ref) => AuthActions(ref));
+
+final inboxProvider = StateNotifierProvider<InboxController, List<InboxItem>>(
+    (ref) => InboxController(ref.watch(billingProvider), ref.watch(storageProvider), ref.watch(notificationProvider)));
+
+final pushProvider = Provider<PushService>((ref) => PushService(
+    ref.watch(billingProvider), ref.watch(notificationProvider), () => ref.read(inboxProvider.notifier).poll()));

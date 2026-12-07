@@ -28,7 +28,12 @@ jobs:
           cache: true
       - name: Generer android/ si absent
         run: |
-          if [ ! -d android ]; then flutter create --platforms=android .; fi
+          if [ ! -d android ]; then
+            NAME=$(grep -m1 '^name:' pubspec.yaml | sed 's/^name:[[:space:]]*//' | tr -d '"\r ')
+            NAME=$(echo "$NAME" | tr 'A-Z-' 'a-z_' | sed 's/[^a-z0-9_]/_/g')
+            case "$NAME" in [0-9]*|"") NAME="app_$NAME";; esac
+            flutter create --platforms=android --project-name "$NAME" .
+          fi
       - name: Appliquer l'icone FlutterForge
         run: |
           if [ -d .forge/icon/res ]; then cp -r .forge/icon/res/. android/app/src/main/res/; fi

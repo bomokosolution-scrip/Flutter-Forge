@@ -118,6 +118,15 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     });
     try {
       final log = await ref.read(githubProvider).failureLog(_repo.fullName, runId);
+      // Erreur connue côté workflow (ancien modèle) : correction automatique, sans IA ni quota.
+      if (log.contains('is not a valid Dart package name')) {
+        await ref.read(githubProvider).updateWorkflow(_repo);
+        _msgs.add(ChatMsg('assistant', 'J\'ai mis à jour le workflow de build (nom de projet invalide pour Flutter). Je relance le build.'));
+        await _save();
+        ref.read(buildTrackerProvider.notifier).start(_repo);
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
       await _send('Le build GitHub Actions a échoué. Voici l\'extrait du journal :\n\n$log\n\nCorrige le projet : explique la cause et renvoie uniquement les fichiers modifiés.',
           hint: log);
     } on GithubException catch (e) {

@@ -66,6 +66,26 @@ class BillingService {
     return Subscription.fromJson(r.data as Map<String, dynamic>);
   }
 
+  /// Messages envoyés par l'administrateur (généraux + personnels).
+  Future<void> registerPushToken(String token) async {
+    if (!enabled) return;
+    await _dio.post<dynamic>('/v1/push-token', data: {'token': token}, options: await _auth());
+  }
+
+  Future<List<Map<String, dynamic>>> inbox() async {
+    final r = await _dio.get<dynamic>('/v1/inbox', options: await _auth());
+    if (r.statusCode != 200) return [];
+    final d = r.data as Map<String, dynamic>;
+    return [...(d['broadcast'] as List? ?? []), ...(d['personal'] as List? ?? [])].cast<Map<String, dynamic>>();
+  }
+
+  /// Dernière mise à jour publiée (ou null).
+  Future<Map<String, dynamic>?> appUpdate() async {
+    final r = await _dio.get<dynamic>('/v1/app-update');
+    if (r.statusCode != 200) return null;
+    return (r.data as Map<String, dynamic>)['update'] as Map<String, dynamic>?;
+  }
+
   /// Renvoie l'URL de paiement Affrisend.
   Future<String> checkout(Plan plan, String currency) async {
     final r = await _dio.post<dynamic>('/v1/checkout',

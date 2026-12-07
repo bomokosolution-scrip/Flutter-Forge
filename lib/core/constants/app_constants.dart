@@ -15,6 +15,12 @@ class AppTexts {
   static const slogan = 'Build ton app Flutter depuis ton téléphone.';
   static const developer = 'Bomoko Solution';
   static const version = '1.0.0';
+  /// Numéro de build = numéro d'exécution GitHub (injecté par le workflow). Comparé au build publié dans le panel admin.
+  static const fbApiKey = String.fromEnvironment('FB_API_KEY');
+  static const fbAppId = String.fromEnvironment('FB_APP_ID');
+  static const fbSenderId = String.fromEnvironment('FB_SENDER_ID');
+  static const fbProjectId = String.fromEnvironment('FB_PROJECT_ID');
+  static const appBuild = int.fromEnvironment('APP_BUILD', defaultValue: 1);
   static const waUrl = 'https://wa.me/243891989036';
   static const waMessage =
       "Bonjour Bomoko Solution, j'utilise FlutterForge et j'aimerais échanger avec vous.";

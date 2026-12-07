@@ -56,6 +56,9 @@ class AiService {
               responseType: ResponseType.stream,
               headers: {'Authorization': 'Bearer ${await _storage.readToken() ?? ''}'}));
     } on DioException catch (e) {
+      if (e.type == DioExceptionType.badResponse) {
+        throw QuotaException('Le service IA est momentanément indisponible. Réessayez dans un instant.');
+      }
       throw QuotaException('Connexion impossible (${e.type.name}). Vérifiez votre réseau.');
     }
     if (r.statusCode == 402) {
@@ -63,7 +66,7 @@ class AiService {
     }
     if (r.statusCode != 200) throw QuotaException('Service IA indisponible (${r.statusCode}). Réessayez plus tard.');
 
-    final claude = r.headers.value('x-ai-provider') == 'claude';
+    final provider = r.headers.value('x-ai-provider') ?? 'gemini'; // jamais affiché à l'utilisateur
     final buf = StringBuffer();
     var pending = '';
     try {
@@ -81,8 +84,10 @@ class AiService {
               throw QuotaException('Erreur du service IA. Réessayez plus tard.');
             }
             String? txt;
-            if (claude) {
+            if (provider == 'claude') {
               if (d['type'] == 'content_block_delta') txt = (d['delta'] as Map?)?['text'] as String?;
+            } else if (provider == 'openai') {
+              txt = (((d['choices'] as List?)?.firstOrNull as Map?)?['delta'] as Map?)?['content'] as String?;
             } else {
               final parts = ((d['candidates'] as List?)?.firstOrNull as Map?)?['content']?['parts'] as List?;
               txt = parts?.map((x) => (x as Map)['text'] ?? '').join();

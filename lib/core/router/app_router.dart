@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/about/about_page.dart';
 import '../../features/ai/ai_page.dart';
+import '../../features/inbox/inbox_page.dart';
 import '../../features/ai/assistant_page.dart';
 import '../../features/billing/premium_page.dart';
 import '../../features/home/home_page.dart';
@@ -47,6 +48,7 @@ final appRouter = GoRouter(
         path: '/repo',
         pageBuilder: (c, s) => _page(s, ProjectDetailPage(repo: s.extra! as Repo))),
     GoRoute(path: '/assistant', pageBuilder: (c, s) => _page(s, AssistantPage(args: s.extra! as AssistantArgs))),
+    GoRoute(path: '/inbox', pageBuilder: (c, s) => _page(s, const InboxPage())),
     GoRoute(path: '/ai', pageBuilder: (c, s) => _page(s, const AiPage())),
     GoRoute(path: '/premium', pageBuilder: (c, s) => _page(s, const PremiumPage())),
     GoRoute(path: '/about', pageBuilder: (c, s) => _page(s, const AboutPage())),

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants/l10n.dart';
+import '../../core/providers.dart';
+import '../../core/services/billing_service.dart';
+import '../update/update_dialog.dart';
 import 'app_drawer.dart';
 
 /// Icône sélectionnée avec petit effet « rebond » à chaque changement d'onglet.
@@ -18,24 +21,75 @@ class _BounceIcon extends StatelessWidget {
       );
 }
 
-class ShellPage extends ConsumerWidget {
+class ShellPage extends ConsumerStatefulWidget {
   const ShellPage({super.key, required this.location, required this.child});
   final String location;
   final Widget child;
   static const _tabs = ['/home', '/projects', '/settings'];
+  @override
+  ConsumerState<ShellPage> createState() => _ShellPageState();
+}
+
+class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserver {
+  bool _shown = false;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(inboxProvider.notifier).start();
+      ref.read(pushProvider).init();
+      _checkUpdate();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) {
+      ref.read(inboxProvider.notifier).poll();
+      _checkUpdate();
+    }
+  }
+
+  Future<void> _checkUpdate() async {
+    if (!BillingService.enabled || _shown) return;
+    try {
+      final j = await ref.read(billingProvider).appUpdate();
+      if (j == null || !mounted) return;
+      final u = AppUpdate.fromJson(j);
+      if (!u.isNewer) return;
+      _shown = true;
+      await showUpdateDialog(context, u);
+      _shown = false;
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = ref.watch(stringsProvider);
-    final i = _tabs.indexWhere(location.startsWith).clamp(0, 2);
+    final i = ShellPage._tabs.indexWhere(widget.location.startsWith).clamp(0, 2);
     final titles = [t.get('home'), t.get('projects'), t.get('settings')];
+    final unread = ref.watch(inboxProvider).where((e) => !e.read).length;
     return Scaffold(
-      appBar: AppBar(title: Text(titles[i])),
+      appBar: AppBar(title: Text(titles[i]), actions: [
+        if (BillingService.enabled)
+          IconButton(
+              tooltip: 'Messages',
+              icon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.notifications_none)),
+              onPressed: () => context.push('/inbox')),
+      ]),
       drawer: const AppDrawer(),
-      body: child,
+      body: widget.child,
       bottomNavigationBar: NavigationBar(
         selectedIndex: i,
-        onDestinationSelected: (n) => context.go(_tabs[n]),
+        onDestinationSelected: (n) => context.go(ShellPage._tabs[n]),
         destinations: [
           NavigationDestination(
               icon: const Icon(Icons.home_outlined),
