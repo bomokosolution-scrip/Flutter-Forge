@@ -18,7 +18,7 @@ class _PromoHostState extends ConsumerState<PromoHost> {
   Map<String, dynamic>? _p;
   Timer? _t;
   int _tick = 0, _sinceStart = 0, _nextAt = 0, _hideAt = -1, _lastId = 0;
-  bool _visible = false, _onceDone = false;
+  bool _visible = false, _onceDone = false, _loaded = false;
 
   @override
   void initState() {
@@ -42,9 +42,13 @@ class _PromoHostState extends ConsumerState<PromoHost> {
       if (id != _lastId) { // nouvelle campagne : on repart de zéro
         _lastId = id;
         _sinceStart = 0;
-        _onceDone = false;
-        _nextAt = (p?['delay'] as num?)?.toInt() ?? 10;
+        _visible = false;
+        // Au démarrage de l'app : on respecte le délai. Publiée app ouverte : affichage immédiat.
+        _nextAt = _loaded ? 0 : ((p?['delay'] as num?)?.toInt() ?? 10);
+        final seen = await ref.read(storageProvider).read('promo_seen');
+        _onceDone = seen == '$id' && ((p?['every'] as num?)?.toInt() ?? 0) == 0;
       }
+      _loaded = true;
       setState(() => _p = p);
     } catch (_) {}
   }
@@ -65,6 +69,12 @@ class _PromoHostState extends ConsumerState<PromoHost> {
       if (_visible) setState(() => _visible = false);
       return;
     }
+    // Durée totale de la campagne écoulée : plus aucun affichage.
+    final total = (p['total'] as num?)?.toInt() ?? 0;
+    if (total > 0 && DateTime.now().millisecondsSinceEpoch > _lastId + total * 60000) {
+      if (_visible) setState(() => _visible = false);
+      return;
+    }
     final every = (p['every'] as num?)?.toInt() ?? 0;
     final show = (p['show'] as num?)?.toInt() ?? 6;
     if (_visible && _sinceStart >= _hideAt) {
@@ -73,6 +83,7 @@ class _PromoHostState extends ConsumerState<PromoHost> {
         _nextAt = _sinceStart + every;
       } else {
         _onceDone = true;
+        ref.read(storageProvider).write('promo_seen', '$_lastId');
       }
     } else if (!_visible && !_onceDone && _sinceStart >= _nextAt) {
       _hideAt = _sinceStart + show;

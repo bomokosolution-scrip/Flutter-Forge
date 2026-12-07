@@ -142,19 +142,20 @@ label{display:block;font-size:12px;color:var(--mut);margin:12px 2px 6px}
         <button class="btn g" id="uclr">Retirer</button></div></div>
     </section>
     <section class="view" id="v-promo">
-      <div class="card"><div class="sw" style="margin-top:0"><input type="checkbox" id="pon" checked><span>Promotion active</span></div>
+      <div class="card"><div id="pstate" class="pill" style="margin-bottom:6px;display:inline-block"></div>
         <label>Texte du toast</label><input id="ptext" maxlength="160" placeholder="Ex. Passez Pro : 20 projets publics + 1 privé 🚀">
         <label>Sens du dégradé</label><select id="pdir"><option value="tb">Haut → Bas</option><option value="bt">Bas → Haut</option><option value="lr">Gauche → Droite</option><option value="rl">Droite → Gauche</option></select>
         <label>Position</label><select id="ppos"><option value="top">Haut</option><option value="center">Centre</option><option value="bottom">Bas</option></select>
         <label>Première apparition après (secondes)</label><input id="pdelay" type="number" inputmode="numeric" value="10">
         <label>Se répète toutes les (secondes, 0 = une seule fois par ouverture)</label><input id="pevery" type="number" inputmode="numeric" value="120">
         <label>Durée d'affichage (secondes)</label><input id="pshow" type="number" inputmode="numeric" value="6">
+        <label>Durée totale de la campagne (minutes, 0 = illimitée) — passé ce délai, le toast ne s'affiche plus</label><input id="ptotal" type="number" inputmode="numeric" value="0">
         <label>Cible</label><select id="ptarget"><option value="free">Utilisateurs gratuits seulement</option><option value="all">Tous les utilisateurs</option></select>
         <div style="display:flex;gap:12px;margin-top:6px"><div style="flex:1"><label>Couleur 1</label><input id="pc1" type="color" value="#007fff" style="height:44px;padding:4px"></div>
         <div style="flex:1"><label>Couleur 2</label><input id="pc2" type="color" value="#f7d618" style="height:44px;padding:4px"></div></div>
         <label>Couleur du texte</label><input id="ptc" type="color" value="#ffffff" style="height:44px;padding:4px">
         <label>Aperçu</label><div id="pprev" style="border-radius:30px;padding:12px 22px;text-align:center;font-weight:700;box-shadow:0 8px 24px #0006;max-width:340px;margin:0 auto"></div>
-        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ppub">Enregistrer et publier</button><button class="btn g" id="pclr">Supprimer</button></div></div>
+        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ppub">Publier (activer)</button><button class="btn g" id="pdis">Désactiver</button><button class="btn g" id="pclr">Supprimer</button></div></div>
     </section>
   </main>
 </div>
@@ -186,9 +187,11 @@ async function login(){KEY=$('#key').value.trim();if(!KEY)return;$('#go').disabl
  catch(e){if(e.message!=='auth')$('#lerr').textContent='Connexion impossible.'}$('#go').disabled=false}
 async function refresh(force){const d=await api('overview');const h=JSON.stringify(d);if(!force&&h===hash)return;hash=h;D=d;render()}
 let pFilled=false;
+function pstate(){const p=D.promo;const e=$('#pstate');e.textContent=p&&p.on?'● Promo active':'○ Aucune promo active';e.style.color=p&&p.on?'#4ade80':'#94a3b8'}
+async function pset(on){try{const r=await api('promo',{on,text:$('#ptext').value,dir:$('#pdir').value,tc:$('#ptc').value,pos:$('#ppos').value,delay:+$('#pdelay').value,every:+$('#pevery').value,show:+$('#pshow').value,total:+$('#ptotal').value,target:$('#ptarget').value,c1:$('#pc1').value,c2:$('#pc2').value});D.promo=r.promo;pstate();toast(on?'Promo publiée et active 📣':'Promo désactivée')}catch(e){toast(e.message,'err')}}
 const DIRS={tb:'to bottom',bt:'to top',lr:'to right',rl:'to left'};
 function prevPromo(){$('#pprev').style.background=`linear-gradient(${DIRS[$('#pdir').value]},${$('#pc1').value},${$('#pc2').value})`;$('#pprev').style.color=$('#ptc').value;$('#pprev').textContent=$('#ptext').value||'Aperçu du message'}
-function renderPromo(){if(pFilled)return;pFilled=true;const p=D.promo;if(p){$('#pon').checked=p.on;$('#ptext').value=p.text;$('#pdir').value=p.dir||'tb';$('#ptc').value=p.tc||'#ffffff';$('#ppos').value=p.pos;$('#pdelay').value=p.delay;$('#pevery').value=p.every;$('#pshow').value=p.show;$('#ptarget').value=p.target;$('#pc1').value=p.c1;$('#pc2').value=p.c2}prevPromo()}
+function renderPromo(){if(pFilled)return;pFilled=true;const p=D.promo;pstate();if(p){$('#ptext').value=p.text;$('#pdir').value=p.dir||'tb';$('#ptc').value=p.tc||'#ffffff';$('#ppos').value=p.pos;$('#pdelay').value=p.delay;$('#pevery').value=p.every;$('#pshow').value=p.show;$('#ptotal').value=p.total||0;$('#ptarget').value=p.target;$('#pc1').value=p.c1;$('#pc2').value=p.c2}prevPromo()}
 ['ptext','pc1','pc2','ptc','pdir'].forEach(i=>document.addEventListener('input',e=>{if(e.target.id===i)prevPromo()}));
 function render(){renderDash();renderUsers();renderNotify();renderUpdate();renderPromo()}
 function renderDash(){const s=D.stats,rev=D.revenue;
@@ -235,8 +238,9 @@ async function send(to,title,body,done){if(!title.trim()||!body.trim())return to
  try{const r=await api('notify',{to,title,body});D.log.unshift(r.item);hash='';renderNotify();done&&done();toast(r.pushed?'Notification push envoyée 🔔':'Message enregistré (push non envoyé)')}catch(e){toast(e.message,'err')}}
 $('#nsend').onclick=()=>send($('#nto').value,$('#ntitle').value,$('#nbody').value,()=>{$('#ntitle').value='';$('#nbody').value=''});
 $('#upub').onclick=async()=>{try{const r=await api('update',{version:$('#uver').value,build:+$('#ubuild').value,notes:$('#unotes').value,url:$('#uurl').value,mandatory:$('#umand').checked});D.update=r.update;hash='';renderUpdate();toast('Mise à jour publiée 🚀')}catch(e){toast(e.message,'err')}};
-$('#ppub').onclick=async()=>{try{const r=await api('promo',{on:$('#pon').checked,text:$('#ptext').value,dir:$('#pdir').value,tc:$('#ptc').value,pos:$('#ppos').value,delay:+$('#pdelay').value,every:+$('#pevery').value,show:+$('#pshow').value,target:$('#ptarget').value,c1:$('#pc1').value,c2:$('#pc2').value});D.promo=r.promo;toast(r.promo.on?'Promo publiée 📣':'Promo enregistrée (désactivée)')}catch(e){toast(e.message,'err')}};
-$('#pclr').onclick=async()=>{try{await api('promo',{clear:true});D.promo=null;pFilled=false;$('#ptext').value='';$('#pon').checked=false;toast('Promo supprimée')}catch(e){toast(e.message,'err')}};
+$('#ppub').onclick=()=>pset(true);
+$('#pdis').onclick=()=>pset(false);
+$('#pclr').onclick=async()=>{try{await api('promo',{clear:true});D.promo=null;pFilled=false;$('#ptext').value='';pstate();toast('Promo supprimée')}catch(e){toast(e.message,'err')}};
 $('#uclr').onclick=async()=>{try{await api('update',{clear:true});D.update=null;hash='';renderUpdate();toast('Mise à jour retirée')}catch(e){toast(e.message,'err')}};
 $('#q').oninput=()=>D&&renderUsers();
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));if(b.dataset.v==='dash')renderDash()};
