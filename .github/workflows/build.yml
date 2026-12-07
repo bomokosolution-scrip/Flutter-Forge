@@ -3,6 +3,8 @@ on:
   push:
     branches: [main, master]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,6 +20,12 @@ jobs:
           cache: true
       - name: Générer les dossiers plateforme
         run: bash tool/setup_android.sh
+      - name: Signature stable (même clé à chaque build)
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash tool/sign_android.sh
       - run: flutter pub get
       - name: Icônes (mipmap Android + iOS)
         run: dart run flutter_launcher_icons

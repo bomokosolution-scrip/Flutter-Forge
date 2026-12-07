@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import '../constants/app_constants.dart';
 import 'storage_service.dart';
@@ -63,7 +64,21 @@ class BillingService {
   Future<Subscription> me() async {
     final r = await _dio.get<dynamic>('/v1/me', options: await _auth());
     if (r.statusCode != 200) throw QuotaException('Service d\'abonnement indisponible.');
-    return Subscription.fromJson(r.data as Map<String, dynamic>);
+    final sub = Subscription.fromJson(r.data as Map<String, dynamic>);
+    try {
+      await _storage.write('sub_cache', jsonEncode(r.data));
+    } catch (_) {}
+    return sub;
+  }
+
+  Future<Subscription?> cachedMe() async {
+    try {
+      final raw = await _storage.read('sub_cache');
+      if (raw == null) return null;
+      return Subscription.fromJson(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Messages envoyés par l'administrateur (généraux + personnels).

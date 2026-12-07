@@ -53,7 +53,7 @@ class _PromoHostState extends ConsumerState<PromoHost> {
     if (!mounted) return;
     _tick++;
     _sinceStart++;
-    if (_tick % 20 == 0) _fetch();
+    if (_tick % 30 == 0) _fetch();
     final p = _p;
     if (p == null || p['on'] != true) {
       if (_visible) setState(() => _visible = false);
@@ -82,6 +82,7 @@ class _PromoHostState extends ConsumerState<PromoHost> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(syncProvider, (_, __) => _fetch());
     final p = _p;
     Color col(String k, Color d) {
       final h = (p?[k] as String?) ?? '';
@@ -91,63 +92,47 @@ class _PromoHostState extends ConsumerState<PromoHost> {
 
     final pos = (p?['pos'] as String?) ?? 'bottom';
     final align = pos == 'top' ? Alignment.topCenter : pos == 'center' ? Alignment.center : Alignment.bottomCenter;
-    final slide = pos == 'top' ? const Offset(0, -.4) : pos == 'center' ? const Offset(0, .0) : const Offset(0, .4);
-    final c1 = col('c1', const Color(0xFF007FFF)), c2 = col('c2', const Color(0xFFF7D618));
-    final cta = ((p?['cta'] as String?) ?? '').trim();
+    final slide = pos == 'top' ? const Offset(0, -.5) : pos == 'center' ? Offset.zero : const Offset(0, .5);
+    final c1 = col('c1', const Color(0xFFFF0000)), c2 = col('c2', const Color(0xFF3800FF)), tc = col('tc', Colors.white);
+    final dir = (p?['dir'] as String?) ?? 'tb';
+    final begin = dir == 'bt' ? Alignment.bottomCenter : dir == 'lr' ? Alignment.centerLeft : dir == 'rl' ? Alignment.centerRight : Alignment.topCenter;
+    final end = dir == 'bt' ? Alignment.topCenter : dir == 'lr' ? Alignment.centerRight : dir == 'rl' ? Alignment.centerLeft : Alignment.bottomCenter;
     return Stack(children: [
       widget.child,
       if (p != null)
         Positioned.fill(
           child: IgnorePointer(
             ignoring: !_visible,
-            child: SafeArea(
-              child: Align(
-                alignment: align,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, pos == 'bottom' ? 0 : 8, 16, pos == 'bottom' ? 12 : 8),
-                  child: AnimatedSlide(
-                    offset: _visible ? Offset.zero : slide,
-                    duration: const Duration(milliseconds: 450),
-                    curve: Curves.easeOutBack,
-                    child: AnimatedOpacity(
-                      opacity: _visible ? 1 : 0,
-                      duration: const Duration(milliseconds: 350),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(22),
-                          onTap: () {
-                            setState(() => _visible = false);
-                            context.push('/premium');
-                          },
-                          child: Ink(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(colors: [c1, c2], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(color: Colors.white.withOpacity(.35)),
-                              boxShadow: [BoxShadow(color: c1.withOpacity(.5), blurRadius: 24, offset: const Offset(0, 8))],
-                            ),
-                            child: Row(children: [
-                              const Icon(Icons.workspace_premium, color: Colors.white, size: 28),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                                  m(p['text'] as String? ?? ''),
-                                  if (cta.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Text('$cta  ›', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, decoration: TextDecoration.underline, decorationColor: Colors.white)),
-                                    ),
-                                ]),
-                              ),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                icon: const Icon(Icons.close, color: Colors.white),
-                                onPressed: () => setState(() => _visible = false),
-                              ),
-                            ]),
-                          ),
+            child: Align(
+              alignment: align,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(24, pos == 'top' ? 12 : 0, 24, pos == 'bottom' ? 16 : 12),
+                child: AnimatedSlide(
+                  offset: _visible ? Offset.zero : slide,
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    opacity: _visible ? 1 : 0,
+                    duration: const Duration(milliseconds: 300),
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() => _visible = false);
+                        context.push('/premium');
+                      },
+                      // Toast en pilule : texte centré, dégradé, sans boîte de dialogue.
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: [c1, c2], begin: begin, end: end),
+                          borderRadius: BorderRadius.circular(30),
+                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(.35), blurRadius: 14, offset: const Offset(0, 4))],
+                        ),
+                        child: RichText(
+                          textAlign: TextAlign.center,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          text: TextSpan(text: (p['text'] as String?) ?? '', style: TextStyle(color: tc, fontSize: 17, fontWeight: FontWeight.w700, height: 1.25, decoration: TextDecoration.none)),
                         ),
                       ),
                     ),
@@ -159,17 +144,4 @@ class _PromoHostState extends ConsumerState<PromoHost> {
         ),
     ]);
   }
-
-  // Le texte de la promo vient du panel : affiché tel quel (pas de traduction automatique).
-  Widget m(String s) => DefaultTextStyle.merge(
-      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700, height: 1.25),
-      child: _Plain(s));
-}
-
-class _Plain extends StatelessWidget {
-  const _Plain(this.s);
-  final String s;
-  @override
-  Widget build(BuildContext context) => RichText(
-      text: TextSpan(text: s, style: DefaultTextStyle.of(context).style), maxLines: 4, overflow: TextOverflow.ellipsis);
 }

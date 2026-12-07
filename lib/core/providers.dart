@@ -51,7 +51,31 @@ final runBillableProvider = FutureProvider.family<int, ({String fullName, int ru
     (await ref.watch(githubProvider).listJobs(a.fullName, a.runId)).billableMinutes);
 
 final billingProvider = Provider<BillingService>((ref) => BillingService(ref.watch(storageProvider)));
-final subscriptionProvider = FutureProvider<Subscription>((ref) => ref.watch(billingProvider).me());
+bool _subWarm = false;
+
+/// Abonnement : affiché instantanément depuis le cache local, puis confirmé par le serveur.
+final subscriptionProvider = FutureProvider<Subscription>((ref) async {
+  final b = ref.watch(billingProvider);
+  if (!_subWarm) {
+    _subWarm = true;
+    final c = await b.cachedMe();
+    if (c != null) {
+      Future(() async {
+        try {
+          await b.me();
+        } catch (_) {}
+        try {
+          ref.invalidateSelf();
+        } catch (_) {}
+      });
+      return c;
+    }
+  }
+  return b.me();
+});
+
+/// Incrémenté quand le serveur demande une resynchronisation (push silencieux).
+final syncProvider = StateProvider<int>((_) => 0);
 final aiProvider = Provider<AiService>((ref) => AiService(ref.watch(storageProvider)));
 final iconProvider = Provider<IconService>((_) => IconService());
 final chatStoreProvider = Provider<ChatStore>((_) => ChatStore());
@@ -89,6 +113,7 @@ class AuthActions {
     final st = _ref.read(storageProvider);
     await st.saveToken(token);
     await st.write('gh_login', login);
+    await st.delete('sub_cache');
     await _ref.read(activeRepoProvider.notifier).clear();
     _refreshAll();
   }
@@ -97,6 +122,7 @@ class AuthActions {
     final st = _ref.read(storageProvider);
     await st.delete('gh_token');
     await st.delete('gh_login');
+    await st.delete('sub_cache');
     await _ref.read(activeRepoProvider.notifier).clear();
     _refreshAll();
   }
@@ -110,5 +136,6 @@ final inboxProvider = StateNotifierProvider<InboxController, List<InboxItem>>(
 final pushProvider = Provider<PushService>((ref) => PushService(
     ref.watch(billingProvider), ref.watch(notificationProvider), () async {
       ref.invalidate(subscriptionProvider);
+      ref.read(syncProvider.notifier).state++;
       await ref.read(inboxProvider.notifier).poll();
     }));

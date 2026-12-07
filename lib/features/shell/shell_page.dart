@@ -56,9 +56,11 @@ class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserv
     _live?.cancel();
     _live = Timer.periodic(const Duration(seconds: 5), (_) {
       _tick++;
-      ref.invalidate(subscriptionProvider); // l'ancienne valeur reste affichée pendant le rechargement : pas de clignotement
-      if (_tick % 3 == 0) ref.read(inboxProvider.notifier).poll();
-      if (_tick % 2 == 0) _checkUpdate();
+      if (_tick % 4 == 0) ref.invalidate(subscriptionProvider); // l'ancienne valeur reste affichée pendant le rechargement : pas de clignotement
+      if (_tick % 6 == 0) {
+        ref.read(inboxProvider.notifier).poll();
+        _checkUpdate();
+      }
     });
   }
 
@@ -82,12 +84,21 @@ class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserv
   }
 
   Future<void> _checkUpdate() async {
-    if (!BillingService.enabled || _shown) return;
+    if (!BillingService.enabled) return;
     try {
       final j = await ref.read(billingProvider).appUpdate();
-      if (j == null || !mounted) return;
-      final u = AppUpdate.fromJson(j);
-      if (!u.isNewer) return;
+      if (!mounted) return;
+      final u = j == null ? null : AppUpdate.fromJson(j);
+      final valid = u != null && u.isNewer;
+      if (_shown) {
+        // Mise à jour retirée depuis le panel : la boîte disparaît aussitôt.
+        if (!valid) {
+          final nav = Navigator.of(context, rootNavigator: true);
+          if (nav.canPop()) nav.pop();
+        }
+        return;
+      }
+      if (!valid) return;
       _shown = true;
       await showUpdateDialog(context, u);
       _shown = false;
@@ -96,6 +107,7 @@ class _ShellPageState extends ConsumerState<ShellPage> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(syncProvider, (_, __) => _checkUpdate());
     final t = ref.watch(stringsProvider);
     final i = ShellPage._tabs.indexWhere(widget.location.startsWith).clamp(0, 2);
     final titles = [t.get('home'), t.get('projects'), t.get('settings')];
