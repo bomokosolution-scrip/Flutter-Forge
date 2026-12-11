@@ -257,25 +257,7 @@ function limited(key, max, ms) {
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store', 'strict-transport-security': 'max-age=31536000' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS',
   'access-control-expose-headers': 'x-ai-provider', 'access-control-max-age': '86400' };
-const worker = {
-  async fetch(req, env) {
-    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    const path = new URL(req.url).pathname; const ip = req.headers.get('cf-connecting-ip') || 'x';
-    if (Number(req.headers.get('content-length') || 0) > 262144) return new Response('{"error":"too_large"}', { status: 413, headers: { 'content-type': 'application/json', ...CORS } });
-    if (/^\/v1\/(ai|checkout)/.test(path) && limited(`${ip}:${path}`, 20, 60000)) return new Response('{"error":"rate_limited"}', { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '60', ...CORS } });
-    if (path.startsWith('/admin/api/')) {
-      const f = adminFails.get(ip) || { n: 0, t: 0 };
-      if (f.n >= 5 && Date.now() - f.t < 900000) return new Response('{"error":"locked"}', { status: 429, headers: { 'content-type': 'application/json', ...SEC } });
-    }
-    const res = await worker.handle(req, env);
-    if (path.startsWith('/admin/api/')) {
-      if (res.status === 401) { const f = adminFails.get(ip) || { n: 0, t: 0 }; adminFails.set(ip, { n: f.n + 1, t: Date.now() }); } else adminFails.delete(ip);
-    }
-    if (path.startsWith('/admin')) { const h2 = new Headers(res.headers); for (const [k, v] of Object.entries(SEC)) h2.set(k, v); return new Response(res.body, { status: res.status, headers: h2 }); }
-    const h = new Headers(res.headers); for (const [k, v] of Object.entries({ ...SEC, ...CORS })) h.set(k, v);
-    return new Response(res.body, { status: res.status, headers: h });
-  },
-  async handle(req, env) {
+async function handle(req, env) {
     const url = new URL(req.url);
     try {
       if (url.pathname === '/admin' && req.method === 'GET')
@@ -382,6 +364,24 @@ const worker = {
       }
       return json({ error: 'not_found' }, 404);
     } catch (e) { return json({ error: 'server', detail: String(e.message || e) }, 500); }
+}
+
+export default {
+  async fetch(req, env) {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    const path = new URL(req.url).pathname; const ip = req.headers.get('cf-connecting-ip') || 'x';
+    if (Number(req.headers.get('content-length') || 0) > 262144) return new Response('{"error":"too_large"}', { status: 413, headers: { 'content-type': 'application/json', ...CORS } });
+    if (/^\/v1\/(ai|checkout)/.test(path) && limited(`${ip}:${path}`, 20, 60000)) return new Response('{"error":"rate_limited"}', { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '60', ...CORS } });
+    if (path.startsWith('/admin/api/')) {
+      const f = adminFails.get(ip) || { n: 0, t: 0 };
+      if (f.n >= 5 && Date.now() - f.t < 900000) return new Response('{"error":"locked"}', { status: 429, headers: { 'content-type': 'application/json', ...SEC } });
+    }
+    const res = await handle(req, env);
+    if (path.startsWith('/admin/api/')) {
+      if (res.status === 401) { const f = adminFails.get(ip) || { n: 0, t: 0 }; adminFails.set(ip, { n: f.n + 1, t: Date.now() }); } else adminFails.delete(ip);
+    }
+    if (path.startsWith('/admin')) { const h2 = new Headers(res.headers); for (const [k, v] of Object.entries(SEC)) h2.set(k, v); return new Response(res.body, { status: res.status, headers: h2 }); }
+    const h = new Headers(res.headers); for (const [k, v] of Object.entries({ ...SEC, ...CORS })) h.set(k, v);
+    return new Response(res.body, { status: res.status, headers: h });
   },
 };
-export default worker;

@@ -69,6 +69,11 @@ final _rules = <_Rule>[
 ];
 
 const _en = <String, String>{
+  'Celui du ZIP': "The ZIP's", 'Celui de FlutterForge': "FlutterForge's",
+  '✅ Le workflow du ZIP gère déjà les options de build.': '✅ The ZIP workflow already supports the build options.',
+  "⚠️ Le workflow du ZIP n'a pas les options debug/release ni la signature.": '⚠️ The ZIP workflow has no debug/release or signing options.',
+  "Recommandé : debug/release et signature depuis l'app. Remplace les workflows du ZIP.": 'Recommended: debug/release and signing from the app. Replaces the ZIP workflows.',
+  "Votre workflow est conservé tel quel. Les options debug et signature ne s'appliqueront pas.": 'Your workflow is kept as is. Debug and signing options will not apply.',
   'Renouveler (+30 jours)': 'Renew (+30 days)',
   'Accueil': 'Home', 'Projets': 'Projects', 'Paramètres': 'Settings',
   'Build ton app Flutter depuis ton téléphone.': 'Build your Flutter app from your phone.',

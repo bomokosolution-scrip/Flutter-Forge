@@ -45,7 +45,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   String? _error, _target;
   List<LocalFile> _files = [];
   List<_Node> _tree = [];
-  bool _replaceAll = false, _addWorkflow = true, _hasWorkflow = false, _hasPubspec = false;
+  bool _replaceAll = false, _addWorkflow = true, _hasWorkflow = false, _hasPubspec = false, _zipWfOk = false, _useForgeWf = true;
   Repo? _uploaded;
 
   @override
@@ -93,6 +93,13 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         _files = out;
         _tree = _buildTree(out);
         _hasWorkflow = out.any((f) => f.path.startsWith('.github/workflows/'));
+        // Le workflow du ZIP gère-t-il déjà les options FlutterForge (debug/release + signature) ?
+        _zipWfOk = out.any((f) =>
+            f.path.startsWith('.github/workflows/') && (() {
+              final t = utf8.decode(f.bytes, allowMalformed: true);
+              return t.contains('build_mode') && t.contains('ANDROID_SIGN_KIND');
+            })());
+        _useForgeWf = !_zipWfOk;
         _hasPubspec = out.any((f) => f.path == 'pubspec.yaml');
         _stage = _Stage.preview;
       });
@@ -131,7 +138,10 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       await ref.read(billingProvider).registerProject(repo.fullName, isPrivate: repo.isPrivate);
       ref.invalidate(subscriptionProvider);
       final files = [..._files];
-      if (_addWorkflow && !_hasWorkflow) {
+      if (_hasWorkflow && _useForgeWf) {
+        files.removeWhere((f) => f.path.startsWith('.github/workflows/'));
+        files.add(LocalFile('.github/workflows/build.yml', Uint8List.fromList(utf8.encode(workflowTemplate))));
+      } else if (_addWorkflow && !_hasWorkflow) {
         files.add(LocalFile('.github/workflows/build.yml', Uint8List.fromList(utf8.encode(workflowTemplate))));
       }
       await ref.read(githubProvider).uploadFiles(
@@ -211,7 +221,25 @@ class _ImportPageState extends ConsumerState<ImportPage> {
               const SizedBox(height: 8),
               if (!_hasPubspec)
                 const Text('⚠️ Aucun pubspec.yaml à la racine : est-ce bien un projet Flutter ?'),
-              if (_hasWorkflow) const Text('✅ Un workflow GitHub Actions est déjà présent.'),
+              if (_hasWorkflow) ...[
+                Text(_zipWfOk
+                    ? '✅ Le workflow du ZIP gère déjà les options de build.'
+                    : "⚠️ Le workflow du ZIP n'a pas les options debug/release ni la signature."),
+                const SizedBox(height: 8),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Celui du ZIP')),
+                    ButtonSegment(value: true, label: Text('Celui de FlutterForge')),
+                  ],
+                  selected: {_useForgeWf},
+                  onSelectionChanged: (v) => setState(() => _useForgeWf = v.first),
+                ),
+                const SizedBox(height: 6),
+                Text(_useForgeWf
+                    ? 'Recommandé : debug/release et signature depuis l\'app. Remplace les workflows du ZIP.'
+                    : 'Votre workflow est conservé tel quel. Les options debug et signature ne s\'appliqueront pas.'),
+              ],
             ]),
           ),
           Text('Aperçu des fichiers', style: t.titleMedium),

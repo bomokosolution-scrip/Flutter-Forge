@@ -298,7 +298,8 @@ class GithubService {
       });
 
   /// Déclenche le workflow (mode debug/release + signature) ; secours sans inputs pour les anciens workflows.
-  Future<void> dispatchBuild(Repo repo, {bool release = true, bool sign = false}) => _guard(() async {
+  /// Retourne false si le workflow du dépôt n'a pas les options (il est alors lancé tel quel).
+  Future<bool> dispatchBuild(Repo repo, {bool release = true, bool sign = false}) => _guard(() async {
         Map<String, dynamic>? wf;
         for (var i = 0; i < 6 && wf == null; i++) {
           final r = await _dio.get<dynamic>('/repos/${repo.fullName}/actions/workflows');
@@ -318,14 +319,12 @@ class GithubService {
             'ref': repo.defaultBranch,
             'inputs': {'build_mode': release ? 'release' : 'debug', 'sign': sign ? 'true' : 'false'},
           });
+          return true;
         } on DioException catch (e) {
           if (e.response?.statusCode != 422) rethrow;
-          // Ancien workflow sans inputs : acceptable seulement pour un build release non signé.
-          if (!release || sign) {
-            throw GithubException(
-                'Ce dépôt utilise un ancien workflow sans options de build. Ouvrez le dépôt (onglet Projets) puis « Mettre à jour le workflow ».');
-          }
+          // Workflow personnalisé sans inputs : on le lance tel quel.
           await _dio.post<dynamic>(url, data: {'ref': repo.defaultBranch});
+          return false;
         }
       });
 

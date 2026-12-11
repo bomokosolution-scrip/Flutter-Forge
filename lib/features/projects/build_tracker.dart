@@ -47,7 +47,11 @@ class BuildTracker extends StateNotifier<BuildState> {
         await gh.syncSigningSecrets(repo, sig);
         sign = true;
       }
-      await gh.dispatchBuild(repo, release: opts.release, sign: sign);
+      final withOptions = await gh.dispatchBuild(repo, release: opts.release, sign: sign);
+      if (!withOptions && (!opts.release || sign)) {
+        await notif.show(NotifChannel.build, _notifId + 1, 'Build lancé avec votre workflow',
+            "Les options debug / signature n'agissent pas sur un workflow personnalisé. Onglet Projets → « Mettre à jour le workflow » pour les activer.");
+      }
     } on QuotaException catch (e) {
       state = BuildState(phase: BuildPhase.failed, error: e.message, repo: repo.fullName);
       return;
