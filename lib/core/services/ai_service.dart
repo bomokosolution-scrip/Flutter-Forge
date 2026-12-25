@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'attachments.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive.dart';
@@ -110,12 +111,33 @@ class AiService {
   }
 
   /// Assistant : conversation + contexte du projet. Renvoie le texte brut de la réponse.
-  Future<String> chat(List<Map<String, String>> messages, String context, void Function(String full) onText) =>
-      _stream('/v1/ai/chat', {'messages': messages, 'context': context}, onText);
+  Future<String> chat(List<Map<String, String>> messages, String context, void Function(String full) onText,
+          {List<String> images = const []}) =>
+      _stream('/v1/ai/chat', {
+        'messages': messages,
+        'context': context,
+        if (images.isNotEmpty) 'images': [for (final i in images) {'mime': 'image/jpeg', 'data': i}],
+      }, onText);
 
-  Future<Uint8List> generateZip(String name, String idea, void Function(String status, int files) onProgress) async {
+  Future<Uint8List> generateZip(String name, String idea, void Function(String status, int files) onProgress,
+      {String kind = 'flutter', List<Attachment> attachments = const []}) async {
     var files = 0;
-    final text = await _stream('/v1/ai/generate', {'name': name, 'idea': idea}, (full) {
+    Attachment? base;
+    for (final a in attachments) {
+      if (a.isZip) base = a;
+    }
+    final extras = StringBuffer();
+    for (final a in attachments) {
+      if (a.text != null) extras.writeln('=== FILE: ${a.name} ===\n${a.text}\n');
+    }
+    final text = await _stream('/v1/ai/generate', {
+      'name': name,
+      'idea': idea,
+      'kind': kind,
+      if (base != null) 'files': base.zipTexts,
+      if (extras.isNotEmpty) 'extras': extras.toString(),
+      'images': [for (final a in attachments) if (a.isImage) {'mime': 'image/jpeg', 'data': a.imageB64}],
+    }, (full) {
       final n = RegExp(r'^=== FILE: ', multiLine: true).allMatches(full).length;
       if (n != files) {
         files = n;
@@ -125,6 +147,7 @@ class AiService {
     if (text.contains('=== ERROR ===')) throw QuotaException('La génération a été interrompue. Réessayez.');
     final reply = AiReply.parse(text);
     if (reply.files.isEmpty) throw QuotaException('Aucun fichier généré. Reformulez votre idée.');
+    if (base != null) return overlayOnZip(base.zipBytes!, base.zipPrefix, reply.files);
     final archive = Archive();
     reply.files.forEach((path, body) {
       final bytes = utf8.encode(body);

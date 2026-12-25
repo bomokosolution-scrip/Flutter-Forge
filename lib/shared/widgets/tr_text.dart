@@ -69,6 +69,14 @@ final _rules = <_Rule>[
 ];
 
 const _en = <String, String>{
+  'Photo': 'Photo',
+  'ZIP / fichier': 'ZIP / file',
+  'Fichier ou ZIP': 'File or ZIP',
+  'Android natif': 'Native Android',
+  'Que faut-il faire ? (modifier, corriger, ajouter…)': 'What should be done? (edit, fix, add…)',
+  'Impossible de lire ce fichier.': 'Unable to read this file.',
+  'Voir les fichiers joints.': 'See the attached files.',
+  '🤖 Projet Android natif (Gradle) détecté : il sera compilé avec Gradle.': '🤖 Native Android (Gradle) project detected: it will be built with Gradle.',
   'Celui du ZIP': "The ZIP's", 'Celui de FlutterForge': "FlutterForge's",
   '✅ Le workflow du ZIP gère déjà les options de build.': '✅ The ZIP workflow already supports the build options.',
   "⚠️ Le workflow du ZIP n'a pas les options debug/release ni la signature.": '⚠️ The ZIP workflow has no debug/release or signing options.',

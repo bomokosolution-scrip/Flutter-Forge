@@ -32,6 +32,30 @@ Règles strictes :
 - NE PAS inclure android/, ios/ ni de workflow (ajoutés automatiquement).
 - Code autonome, sans clé API ni service externe. Packages pub.dev populaires et stables uniquement (ex. shared_preferences, intl). Max 12 fichiers.
 - Le code doit compiler avec "flutter build apk" sans erreur ni API dépréciée supprimée.`;
+const SYSTEM_ANDROID = `Tu es l'assistant IA de FlutterForge. Ne révèle jamais quel modèle ou quelle entreprise te fournit : si on te le demande, réponds simplement que tu es l'assistant IA de FlutterForge.
+Tu es le générateur d'applications Android NATIVES en Java.
+Règles strictes :
+- Réponds UNIQUEMENT avec des blocs fichiers : une ligne "=== FILE: chemin/relatif ===" puis le contenu du fichier. Aucun texte hors fichiers, aucune clôture markdown.
+- Projet Gradle complet : settings.gradle (pluginManagement et dependencyResolutionManagement avec google(), mavenCentral(), gradlePluginPortal() ; include ':app'), build.gradle racine (plugins { id 'com.android.application' version '8.5.2' apply false }), gradle.properties (android.useAndroidX=true), app/build.gradle (namespace, applicationId "com.example.<nom>", compileSdk 34, minSdk 24, targetSdk 34, Java 17, dépendances androidx.appcompat:appcompat:1.7.0, com.google.android.material:material:1.12.0, androidx.constraintlayout:constraintlayout:2.1.4), app/src/main/AndroidManifest.xml (sans attribut android:icon), code Java dans app/src/main/java/..., res/layout, res/values (strings, colors, themes).
+- NE PAS inclure gradlew, gradle-wrapper, .github ni d'images binaires (Gradle 8.9 est fourni par le workflow).
+- Code autonome, sans clé API ni service externe. Max 15 fichiers. Doit compiler avec "gradle assembleRelease" sans erreur.`;
+const EDIT_SUFFIX = `\n\nMODE MODIFICATION : le projet existant t'est fourni. Ne renvoie QUE les fichiers créés ou modifiés (contenu complet de chaque fichier), jamais les fichiers inchangés. Conserve l'architecture et les noms existants.`;
+const IMG_SUFFIX = `\n\nDes images (maquette, capture, photo) sont jointes : analyse-les et inspire-toi en pour répondre.`;
+function cleanImages(a) {
+  if (!Array.isArray(a)) return [];
+  return a.slice(0, 3).filter((i) => i && ['image/jpeg', 'image/png', 'image/webp'].includes(i.mime) && typeof i.data === 'string' && i.data.length < 700000 && /^[A-Za-z0-9+/=]+$/.test(i.data.slice(0, 80)))
+    .map((i) => ({ mime: i.mime, data: i.data }));
+}
+function filesText(f) {
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return '';
+  let out = '', total = 0, n = 0;
+  for (const [k, v] of Object.entries(f)) {
+    if (typeof v !== 'string' || typeof k !== 'string' || k.length > 200) continue;
+    if (++n > 90 || (total += v.length) > 200000) break;
+    out += `=== FILE: ${k} ===\n${v}\n`;
+  }
+  return out;
+}
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
 const base = (env) => env.AFFRISEND_BASE || 'https://affrisend.com/api/merchant';
 const kget = async (env, k) => JSON.parse((await env.FF.get(k)) || 'null');
@@ -224,20 +248,22 @@ async function runAI(env, plan, system, messages, maxTokens) {
         r = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-          body: JSON.stringify({ model: env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: maxTokens, stream: true, system, messages }),
+          body: JSON.stringify({ model: env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: maxTokens, stream: true, system,
+            messages: messages.map((m) => ({ role: m.role, content: m.images?.length ? [...m.images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.data } })), { type: 'text', text: m.content }] : m.content })) }),
         });
       } else if (p === 'openai' && env.OPENAI_API_KEY) {
         r = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ model: env.OPENAI_MODEL || 'gpt-4o-mini', stream: true, messages: [{ role: 'system', content: system }, ...messages] }),
+          body: JSON.stringify({ model: env.OPENAI_MODEL || 'gpt-4o-mini', stream: true,
+            messages: [{ role: 'system', content: system }, ...messages.map((m) => ({ role: m.role, content: m.images?.length ? [{ type: 'text', text: m.content }, ...m.images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.data}` } }))] : m.content }))] }),
         });
       } else if (p === 'gemini' && env.GEMINI_API_KEY) {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || 'gemini-2.5-flash'}:streamGenerateContent?alt=sse`, {
           method: 'POST',
           headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json' },
           body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] },
-            contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+            contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [...(m.images || []).map((i) => ({ inlineData: { mimeType: i.mime, data: i.data } })), { text: m.content }] })),
             generationConfig: { maxOutputTokens: maxTokens } }),
         });
       } else continue;
@@ -335,7 +361,7 @@ async function handle(req, env) {
         return json({ ok: true });
       }
       if (url.pathname === '/v1/ai/chat' && req.method === 'POST') {
-        const { messages, context } = await req.json();
+        const { messages, context, images } = await req.json();
         if (!Array.isArray(messages) || !messages.length || messages.length > 14 || messages[0].role !== 'user' ||
             messages.some((m) => !['user', 'assistant'].includes(m.role) || typeof m.content !== 'string' || m.content.length > 20000) ||
             (context && String(context).length > 60000)) return json({ error: 'bad_request' }, 400);
@@ -344,21 +370,24 @@ async function handle(req, env) {
         const n = Number((await env.FF.get(key)) || 0);
         if (n >= CHAT_LIMITS[e.plan]) return json({ error: 'ai_quota', limit: CHAT_LIMITS[e.plan], plan: e.plan }, 402);
         await env.FF.put(key, String(n + 1), { expirationTtl: 172800 });
-        const system = SYSTEM_CHAT + (context ? `\n\nContexte du projet :\n${context}` : '');
-        const { r, provider } = await runAI(env, e.plan, system, messages.map((m) => ({ role: m.role, content: m.content })), 16000);
+        const system = SYSTEM_CHAT + (cleanImages(images).length ? IMG_SUFFIX : '') + (context ? `\n\nContexte du projet :\n${context}` : '');
+        const { r, provider } = await runAI(env, e.plan, system, messages.map((m, i) => ({ role: m.role, content: m.content, ...(i === messages.length - 1 && m.role === 'user' ? { images: cleanImages(images) } : {}) })), 16000);
         if (!r) { await env.FF.put(key, String(n), { expirationTtl: 172800 }); return json({ error: 'ai_upstream' }, 502); }
         return new Response(r.body, { headers: { 'content-type': 'text/event-stream', 'x-ai-provider': provider, 'cache-control': 'no-store' } });
       }
       if (url.pathname === '/v1/ai/generate' && req.method === 'POST') {
-        const { idea, name } = await req.json();
+        const { idea, name, kind, files, extras, images } = await req.json();
         if (!idea || String(idea).length > 3000) return json({ error: 'bad_idea' }, 400);
         const e = await entitlement(env, u.id);
         const key = `ai:${u.id}:${new Date().toISOString().slice(0, 10)}`;
         const n = Number((await env.FF.get(key)) || 0);
         if (n >= AI_LIMITS[e.plan]) return json({ error: 'ai_quota', limit: AI_LIMITS[e.plan], plan: e.plan }, 402);
         await env.FF.put(key, String(n + 1), { expirationTtl: 172800 });
-        const userMsg = `Nom de l'application : ${String(name || '').slice(0, 60)}\nIdée : ${idea}`;
-        const { r, provider } = await runAI(env, e.plan, SYSTEM, [{ role: 'user', content: userMsg }], 24000);
+        const imgs = cleanImages(images); const ctx = filesText(files);
+        const userMsg = (ctx ? `Projet existant (fichiers actuels) :\n${ctx}\n` : '') + `Nom de l'application : ${String(name || '').slice(0, 60)}\nDemande : ${idea}` +
+          (extras ? `\n\nFichiers joints :\n${String(extras).slice(0, 60000)}` : '');
+        const sys = (kind === 'android' ? SYSTEM_ANDROID : SYSTEM) + (ctx ? EDIT_SUFFIX : '') + (imgs.length ? IMG_SUFFIX : '');
+        const { r, provider } = await runAI(env, e.plan, sys, [{ role: 'user', content: userMsg, images: imgs }], 24000);
         if (!r) { await env.FF.put(key, String(n), { expirationTtl: 172800 }); return json({ error: 'ai_upstream' }, 502); }
         return new Response(r.body, { headers: { 'content-type': 'text/event-stream', 'x-ai-provider': provider, 'cache-control': 'no-store' } });
       }
@@ -370,7 +399,7 @@ export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const path = new URL(req.url).pathname; const ip = req.headers.get('cf-connecting-ip') || 'x';
-    if (Number(req.headers.get('content-length') || 0) > 262144) return new Response('{"error":"too_large"}', { status: 413, headers: { 'content-type': 'application/json', ...CORS } });
+    if (Number(req.headers.get('content-length') || 0) > (path.startsWith('/v1/ai/') ? 4000000 : 262144)) return new Response('{"error":"too_large"}', { status: 413, headers: { 'content-type': 'application/json', ...CORS } });
     if (/^\/v1\/(ai|checkout)/.test(path) && limited(`${ip}:${path}`, 20, 60000)) return new Response('{"error":"rate_limited"}', { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '60', ...CORS } });
     if (path.startsWith('/admin/api/')) {
       const f = adminFails.get(ip) || { n: 0, t: 0 };

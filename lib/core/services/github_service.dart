@@ -363,9 +363,15 @@ class GithubService {
         } on DioException catch (e) {
           if (e.response?.statusCode != 404) rethrow;
         }
+        var native = false;
+        try {
+          await _dio.get<dynamic>('/repos/${repo.fullName}/contents/pubspec.yaml', queryParameters: {'ref': repo.defaultBranch});
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 404) native = true;
+        }
         await _dio.put<dynamic>(path, data: {
           'message': 'Mise à jour du workflow (FlutterForge)',
-          'content': base64Encode(utf8.encode(workflowTemplate)),
+          'content': base64Encode(utf8.encode(workflowFor(native))),
           'branch': repo.defaultBranch,
           if (sha != null) 'sha': sha,
         });

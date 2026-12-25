@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../../core/providers.dart';
 import '../../core/services/ai_service.dart';
+import '../../core/services/attachments.dart';
 import '../../core/services/billing_service.dart';
 import '../../core/services/chat_store.dart';
 import '../../core/services/github_service.dart';
@@ -139,8 +140,38 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     }
   }
 
-  Future<void> _send(String text, {String hint = ''}) async {
-    _msgs.add(ChatMsg('user', text));
+  final List<Attachment> _att = [];
+
+  Future<void> _attach({bool imagesOnly = false}) async {
+    try {
+      final got = await pickAttachments(imagesOnly: imagesOnly);
+      if (!mounted || got.isEmpty) return;
+      setState(() {
+        for (final a in got) {
+          if (_att.length < 5) _att.add(a);
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Impossible de lire ce fichier.');
+    }
+  }
+
+  /// Texte des pièces jointes (fichiers et contenu d'un ZIP), limité en taille.
+  String _attText(List<Attachment> list) {
+    final b = StringBuffer();
+    for (final a in list) {
+      if (a.text != null) b.writeln('=== FILE: ${a.name} ===\n${a.text}\n');
+      if (a.zipTexts != null) {
+        b.writeln('Contenu du ZIP « ${a.name} » :');
+        a.zipTexts!.forEach((k, v) => b.writeln('=== FILE: $k ===\n$v\n'));
+      }
+    }
+    final t = b.toString();
+    return t.length > 150000 ? t.substring(0, 150000) : t;
+  }
+
+  Future<void> _send(String text, {String hint = '', List<Attachment> attachments = const []}) async {
+    _msgs.add(ChatMsg('user', attachments.isEmpty ? text : '$text\n📎 ${attachments.map((a) => a.name).join(', ')}'));
     final reply = ChatMsg('assistant', '');
     _msgs.add(reply);
     setState(() {
@@ -151,7 +182,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     try {
       final ctx = await _context('$text $hint');
       final hist = _history()..removeWhere((m) => m['content']!.isEmpty);
-      await ref.read(aiProvider).chat(hist, ctx, (full) {
+      final extra = _attText(attachments);
+      if (extra.isNotEmpty && hist.isNotEmpty && hist.last['role'] == 'user') {
+        hist.last['content'] = '${hist.last['content']}\n\nFichiers joints :\n$extra';
+      }
+      final imgs = [for (final a in attachments) if (a.isImage) a.imageB64!];
+      await ref.read(aiProvider).chat(hist, ctx, images: imgs, (full) {
         reply.text = full;
         if (mounted) {
           setState(() {});
@@ -265,7 +301,25 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (_att.isNotEmpty)
+                Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(spacing: 6, children: [
+                      for (final a in _att)
+                        InputChip(
+                            label: Text('${a.icon} ${a.name}'),
+                            onDeleted: _busy ? null : () => setState(() => _att.remove(a))),
+                    ])),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              PopupMenuButton<String>(
+                  enabled: !_busy,
+                  icon: const Icon(Icons.attach_file),
+                  onSelected: (v) => _attach(imagesOnly: v == 'img'),
+                  itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'img', child: Text('Photo')),
+                        PopupMenuItem(value: 'file', child: Text('Fichier ou ZIP')),
+                      ]),
               Expanded(
                   child: TextField(
                       controller: _input,
@@ -280,10 +334,13 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                       ? null
                       : () {
                           final t = _input.text.trim();
-                          if (t.isEmpty) return;
+                          if (t.isEmpty && _att.isEmpty) return;
                           _input.clear();
-                          _send(t);
+                          final at = List<Attachment>.of(_att);
+                          setState(_att.clear);
+                          _send(t.isEmpty ? 'Voir les fichiers joints.' : t, attachments: at);
                         }),
+            ]),
             ]),
           ),
         ),

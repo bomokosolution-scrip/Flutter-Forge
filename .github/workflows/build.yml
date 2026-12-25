@@ -1,10 +1,17 @@
-name: Build FlutterForge APK
+name: Build APK
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
-permissions:
-  contents: write
+    inputs:
+      build_mode:
+        description: Mode de build
+        type: choice
+        default: release
+        options: [release, debug]
+      sign:
+        description: Signer avec la signature de lutilisateur
+        type: choice
+        default: 'false'
+        options: ['false', 'true']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,28 +25,66 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Générer les dossiers plateforme
-        run: bash tool/setup_android.sh
-      - name: Signature stable (même clé à chaque build)
-        env:
-          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: bash tool/sign_android.sh
+      - name: Generer android/ si absent
+        run: |
+          if [ ! -d android ]; then
+            NAME=$(grep -m1 '^name:' pubspec.yaml | sed 's/^name:[[:space:]]*//' | tr -d '"\r ')
+            NAME=$(echo "$NAME" | tr 'A-Z-' 'a-z_' | sed 's/[^a-z0-9_]/_/g')
+            case "$NAME" in [0-9]*|"") NAME="app_$NAME";; esac
+            flutter create --platforms=android --project-name "$NAME" .
+          fi
+      - name: Appliquer l'icone FlutterForge
+        run: |
+          if [ -d .forge/icon/res ]; then cp -r .forge/icon/res/. android/app/src/main/res/; fi
       - run: flutter pub get
-      - name: Icônes (mipmap Android + iOS)
-        run: dart run flutter_launcher_icons
-      - name: Analyse du code (liste les erreurs Dart)
-        continue-on-error: true
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - run: flutter build apk --release --obfuscate --split-debug-info=build/symbols --dart-define=GH_CLIENT_ID=${{ vars.GH_CLIENT_ID }} --dart-define=BILLING_URL=${{ vars.BILLING_URL }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=FB_API_KEY=${{ vars.FB_API_KEY }} --dart-define=FB_APP_ID=${{ vars.FB_APP_ID }} --dart-define=FB_SENDER_ID=${{ vars.FB_SENDER_ID }} --dart-define=FB_PROJECT_ID=${{ vars.FB_PROJECT_ID }}
+      - name: Preparer la signature
+        if: inputs.build_mode == 'release' && inputs.sign == 'true'
+        env:
+          KS_KIND: ${{ secrets.ANDROID_SIGN_KIND }}
+          KEY_PEM: ${{ secrets.ANDROID_KEY_PEM }}
+          CERT_PEM: ${{ secrets.ANDROID_CERT_PEM }}
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEYPASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "$KS_KIND" = "pem" ]; then
+            printf '%s' "$KEY_PEM" > "$RUNNER_TEMP/key.pem"
+            printf '%s' "$CERT_PEM" > "$RUNNER_TEMP/cert.pem"
+            openssl pkcs12 -export -inkey "$RUNNER_TEMP/key.pem" -in "$RUNNER_TEMP/cert.pem" -name "$KS_ALIAS" -out "$RUNNER_TEMP/release.jks" -passout env:KS_PASS
+            KP="$KS_PASS"
+          else
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            KP="$KS_KEYPASS"
+          fi
+          {
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PASSWORD=$KS_PASS"
+            echo "KEY_ALIAS=$KS_ALIAS"
+            echo "KEY_PASSWORD=$KP"
+          } >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import os, re
+          g = next(p for p in ("android/app/build.gradle.kts", "android/app/build.gradle") if os.path.exists(p))
+          s = open(g).read()
+          if g.endswith(".kts"):
+              blk = 'signingConfigs {\n    create("release") {\n        storeFile = file(System.getenv("KEYSTORE_PATH"))\n        storePassword = System.getenv("KEYSTORE_PASSWORD")\n        keyAlias = System.getenv("KEY_ALIAS")\n        keyPassword = System.getenv("KEY_PASSWORD")\n    }\n}\n'
+              ref = 'signingConfig = signingConfigs.getByName("release")'
+              pat = r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)'
+          else:
+              blk = 'signingConfigs {\n    release {\n        storeFile file(System.getenv("KEYSTORE_PATH"))\n        storePassword System.getenv("KEYSTORE_PASSWORD")\n        keyAlias System.getenv("KEY_ALIAS")\n        keyPassword System.getenv("KEY_PASSWORD")\n    }\n}\n'
+              ref = 'signingConfig signingConfigs.release'
+              pat = r'signingConfig\s+signingConfigs\.debug'
+          i = s.index("buildTypes {")
+          head, tail = s[:i], s[i:]
+          tail, n = re.subn(pat, ref, tail)
+          if n == 0:
+              tail = re.sub(r"(release\s*\{)", lambda m: m.group(1) + "\n            " + ref, tail, count=1)
+          open(g, "w").write(head + blk + tail)
+          PY
+      - name: Build APK
+        run: flutter build apk --${{ inputs.build_mode || 'release' }}
       - uses: actions/upload-artifact@v4
         with:
-          name: FlutterForge-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-      - name: Symboles de débogage (pour décoder les plantages)
-        uses: actions/upload-artifact@v4
-        with:
-          name: FlutterForge-symbols
-          path: build/symbols
-          retention-days: 30
+          name: apk-${{ inputs.build_mode || 'release' }}
+          path: build/app/outputs/flutter-apk/app-${{ inputs.build_mode || 'release' }}.apk

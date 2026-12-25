@@ -45,7 +45,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   String? _error, _target;
   List<LocalFile> _files = [];
   List<_Node> _tree = [];
-  bool _replaceAll = false, _addWorkflow = true, _hasWorkflow = false, _hasPubspec = false, _zipWfOk = false, _useForgeWf = true;
+  bool _replaceAll = false, _addWorkflow = true, _hasWorkflow = false, _hasPubspec = false, _zipWfOk = false, _useForgeWf = true, _native = false;
   Repo? _uploaded;
 
   @override
@@ -101,6 +101,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
             })());
         _useForgeWf = !_zipWfOk;
         _hasPubspec = out.any((f) => f.path == 'pubspec.yaml');
+        _native = !_hasPubspec && out.any((f) => f.path == 'settings.gradle' || f.path == 'settings.gradle.kts');
         _stage = _Stage.preview;
       });
     } catch (e) {
@@ -140,9 +141,9 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       final files = [..._files];
       if (_hasWorkflow && _useForgeWf) {
         files.removeWhere((f) => f.path.startsWith('.github/workflows/'));
-        files.add(LocalFile('.github/workflows/build.yml', Uint8List.fromList(utf8.encode(workflowTemplate))));
+        files.add(LocalFile('.github/workflows/build.yml', Uint8List.fromList(utf8.encode(workflowFor(_native)))));
       } else if (_addWorkflow && !_hasWorkflow) {
-        files.add(LocalFile('.github/workflows/build.yml', Uint8List.fromList(utf8.encode(workflowTemplate))));
+        files.add(LocalFile('.github/workflows/build.yml', Uint8List.fromList(utf8.encode(workflowFor(_native)))));
       }
       await ref.read(githubProvider).uploadFiles(
             repo: repo,
@@ -219,8 +220,10 @@ class _ImportPageState extends ConsumerState<ImportPage> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${_files.length} fichiers · ${formatBytes(size)}', style: t.titleMedium),
               const SizedBox(height: 8),
-              if (!_hasPubspec)
-                const Text('⚠️ Aucun pubspec.yaml à la racine : est-ce bien un projet Flutter ?'),
+              if (_native)
+                const Text('🤖 Projet Android natif (Gradle) détecté : il sera compilé avec Gradle.')
+              else if (!_hasPubspec)
+                const Text('⚠️ Aucun pubspec.yaml à la racine : est-ce bien un projet Flutter ou Android ?'),
               if (_hasWorkflow) ...[
                 Text(_zipWfOk
                     ? '✅ Le workflow du ZIP gère déjà les options de build.'
