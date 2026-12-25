@@ -106,7 +106,7 @@ class _AiPageState extends ConsumerState<AiPage> {
               enabled: !_busy,
               maxLines: 6,
               maxLength: 3000,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                   labelText: _hasZip ? 'Que faut-il faire ? (modifier, corriger, ajouter…)' : 'Votre idée',
                   hintText: _hasZip ? 'Ajoute un mode sombre et corrige le bug du formulaire…' : 'Une app de suivi de dépenses avec catégories, statistiques et mode sombre…')),
           Wrap(spacing: 8, children: [
