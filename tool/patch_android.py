@@ -34,7 +34,10 @@ for name in ('build.gradle.kts', 'build.gradle'):
                'applicationId = "com.bomoko.flutter"' if kts else 'applicationId "com.bomoko.flutter"', t, count=1)
     if 'esugaring' not in t:
         flag = 'isCoreLibraryDesugaringEnabled = true' if kts else 'coreLibraryDesugaringEnabled true'
-        t = t.replace('compileOptions {', 'compileOptions {\n        ' + flag, 1)
+        if re.search(r'compileOptions\s*\{', t):
+            t = re.sub(r'(compileOptions\s*\{)', lambda m: m.group(1) + '\n        ' + flag, t, count=1)
+        else:
+            t = re.sub(r'(android\s*\{)', lambda m: m.group(1) + '\n    compileOptions {\n        ' + flag + '\n    }', t, count=1)
         dep = ('coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' if kts
                else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'")
         t += '\ndependencies {\n    ' + dep + '\n}\n'

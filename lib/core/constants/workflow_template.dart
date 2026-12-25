@@ -38,6 +38,25 @@ jobs:
         run: |
           if [ -d .forge/icon/res ]; then cp -r .forge/icon/res/. android/app/src/main/res/; fi
       - run: flutter pub get
+      - name: Activer le desugaring Java (requis par certains plugins)
+        run: |
+          python3 - <<'PY'
+          import os, re
+          g = next((p for p in ("android/app/build.gradle.kts", "android/app/build.gradle") if os.path.exists(p)), None)
+          if g:
+              t = open(g).read()
+              if "esugaring" not in t:
+                  kts = g.endswith(".kts")
+                  flag = "isCoreLibraryDesugaringEnabled = true" if kts else "coreLibraryDesugaringEnabled true"
+                  if re.search(r"compileOptions\s*\{", t):
+                      t = re.sub(r"(compileOptions\s*\{)", lambda m: m.group(1) + "\n        " + flag, t, count=1)
+                  else:
+                      t = re.sub(r"(android\s*\{)", lambda m: m.group(1) + "\n    compileOptions {\n        " + flag + "\n    }", t, count=1)
+                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' if kts else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+                  t += "\ndependencies {\n    " + dep + "\n}\n"
+                  open(g, "w").write(t)
+                  print("Desugaring active")
+          PY
       - name: Preparer la signature
         if: inputs.build_mode == 'release' && inputs.sign == 'true'
         env:
